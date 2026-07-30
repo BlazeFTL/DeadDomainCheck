@@ -108,7 +108,7 @@ fun MainScreen(
     var showHelpDialog by remember { mutableStateOf(false) }
     var showSettingsDialog by remember { mutableStateOf(false) }
     var showFullscreenDialog by remember { mutableStateOf(false) }
-    var enableWrapping by remember { mutableStateOf(false) }
+    var enableWrapping by remember { mutableStateOf(true) }
     var fullscreenTitle by remember { mutableStateOf("") }
     var fullscreenText by remember { mutableStateOf("") }
 
@@ -1119,16 +1119,16 @@ fun MainScreen(
         ) {
             Surface(
                 modifier = Modifier
-                    .fillMaxWidth(0.95f)
-                    .fillMaxHeight(0.9f)
-                    .clip(RoundedCornerShape(24.dp)),
+                    .fillMaxWidth(0.98f)
+                    .fillMaxHeight(0.94f)
+                    .clip(RoundedCornerShape(20.dp)),
                 color = Color.White,
                 shadowElevation = 8.dp
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(20.dp)
+                        .padding(horizontal = 10.dp, vertical = 12.dp)
                 ) {
                     // Header Area of Fullscreen Dialog
                     Row(
@@ -1168,11 +1168,11 @@ fun MainScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
                     HorizontalDivider(color = Color(0xFFE2E8F0))
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
                     // Compact & Crisply Colored Monospace Viewer Content Area
                     Box(
@@ -1181,7 +1181,7 @@ fun MainScreen(
                             .weight(1f)
                             .background(Color(0xFFF8FAFC), RoundedCornerShape(12.dp))
                             .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
-                            .padding(horizontal = 8.dp, vertical = 8.dp)
+                            .padding(horizontal = 4.dp, vertical = 6.dp)
                     ) {
                         val lines = remember(fullscreenText) { fullscreenText.split("\n") }
                         if (enableWrapping) {
@@ -1202,11 +1202,11 @@ fun MainScreen(
                                             fontSize = 11.sp,
                                             color = Color(0xFF64748B),
                                             lineHeight = 18.sp,
-                                            modifier = Modifier.width(24.dp),
+                                            modifier = Modifier.widthIn(min = 14.dp),
                                             textAlign = TextAlign.End
                                         )
 
-                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Spacer(modifier = Modifier.width(3.dp))
 
                                         // Subtle vertical guideline
                                         Box(
@@ -1216,7 +1216,7 @@ fun MainScreen(
                                                 .background(Color(0xFFE2E8F0))
                                         )
 
-                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
 
                                         // Syntax-colored text line with soft wrap
                                         Text(
@@ -1255,8 +1255,8 @@ fun MainScreen(
                                     lineHeight = 18.sp,
                                     textAlign = TextAlign.End,
                                     modifier = Modifier
-                                        .width(24.dp)
-                                        .padding(end = 4.dp)
+                                        .widthIn(min = 14.dp)
+                                        .padding(end = 3.dp)
                                 )
 
                                 // Vertical divider
@@ -1267,7 +1267,7 @@ fun MainScreen(
                                         .background(Color(0xFFE2E8F0))
                                 )
 
-                                Spacer(modifier = Modifier.width(6.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
 
                                 // Syntax-colored text content with horizontal scroll
                                 Text(
@@ -1371,45 +1371,20 @@ fun formatUboLineToAnnotatedString(line: String): AnnotatedString {
             val suffix = cosMatch.groupValues[3]
 
             // 1. Domains before ##
-            withStyle(SpanStyle(color = Color(0xFF0F172A), fontWeight = FontWeight.SemiBold)) {
-                append(domainPart)
+            if (domainPart.isNotEmpty()) {
+                withStyle(SpanStyle(color = Color(0xFF0F172A), fontWeight = FontWeight.SemiBold)) {
+                    append(domainPart)
+                }
             }
 
-            // 2. Operators & Rules
-            if (suffix.startsWith("+js")) {
-                val sepPlusJs = "$sep+js"
-                val restOfSuffix = suffix.substring(3)
-                withStyle(SpanStyle(color = Color(0xFFD946EF), fontWeight = FontWeight.ExtraBold)) { // Bright Magenta
-                    append(sepPlusJs)
-                }
-                withStyle(SpanStyle(color = Color(0xFF0284C7), fontWeight = FontWeight.SemiBold)) { // Cyan/Teal
-                    append(restOfSuffix)
-                }
-            } else if (suffix.startsWith(".")) {
-                val sepDot = "$sep."
-                val restOfSuffix = suffix.substring(1)
-                withStyle(SpanStyle(color = Color(0xFF7C3AED), fontWeight = FontWeight.ExtraBold)) { // Bright Violet
-                    append(sepDot)
-                }
-                withStyle(SpanStyle(color = Color(0xFF2563EB), fontWeight = FontWeight.SemiBold)) { // Blue selector
-                    append(restOfSuffix)
-                }
-            } else if (suffix.startsWith("#")) {
-                val sepHash = "$sep#"
-                val restOfSuffix = suffix.substring(1)
-                withStyle(SpanStyle(color = Color(0xFFEA580C), fontWeight = FontWeight.ExtraBold)) { // Orange ###
-                    append(sepHash)
-                }
-                withStyle(SpanStyle(color = Color(0xFF0284C7), fontWeight = FontWeight.SemiBold)) {
-                    append(restOfSuffix)
-                }
-            } else {
-                withStyle(SpanStyle(color = Color(0xFFD946EF), fontWeight = FontWeight.ExtraBold)) { // Magenta ## / #@#
-                    append(sep)
-                }
-                withStyle(SpanStyle(color = Color(0xFF0F172A), fontWeight = FontWeight.Medium)) {
-                    append(suffix)
-                }
+            // 2. Operator ## / #@# / #%# / #@%#
+            withStyle(SpanStyle(color = Color(0xFFD946EF), fontWeight = FontWeight.ExtraBold)) { // Bright Magenta
+                append(sep)
+            }
+
+            // 3. The ENTIRE part after ## in ONE single uniform color!
+            withStyle(SpanStyle(color = Color(0xFF0284C7), fontWeight = FontWeight.SemiBold)) { // Vibrant Cyan/Teal
+                append(suffix)
             }
             return@buildAnnotatedString
         }
