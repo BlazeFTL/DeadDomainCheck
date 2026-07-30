@@ -36,6 +36,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -693,6 +696,7 @@ fun MainScreen(
                 val liveToShow = if (isSorted) currentLivePool.sorted() else currentLivePool
                 val deadToShow = if (isSorted) currentDeadPool.sorted() else currentDeadPool
                 val skippedToShow = if (isSorted) currentSkippedPool.sorted() else currentSkippedPool
+                val processedFilterToShow = if (isSorted) viewModel.sortUboFilterContent(processedFilter) else processedFilter
 
                 // 1. Dead Domains Result Card
                 if (deadToShow.isNotEmpty()) {
@@ -816,14 +820,14 @@ fun MainScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                         },
-                        content = processedFilter,
+                        content = processedFilterToShow,
                         onFullscreen = {
                             fullscreenTitle = "PROCESSED uBlockOrigin FILTERS"
-                            fullscreenText = processedFilter
+                            fullscreenText = processedFilterToShow
                             showFullscreenDialog = true
                         },
                         onCopy = {
-                            clipboardManager.setText(AnnotatedString(processedFilter))
+                            clipboardManager.setText(AnnotatedString(processedFilterToShow))
                             Toast.makeText(context, "Copied Processed filter rules!", Toast.LENGTH_SHORT).show()
                         },
                         onDownload = {
@@ -1170,17 +1174,17 @@ fun MainScreen(
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    // Large Spacious Monospace Viewer Content Area
+                    // Compact & Crisply Colored Monospace Viewer Content Area
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
                             .background(Color(0xFFF8FAFC), RoundedCornerShape(12.dp))
                             .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
-                            .padding(14.dp)
+                            .padding(horizontal = 8.dp, vertical = 8.dp)
                     ) {
+                        val lines = remember(fullscreenText) { fullscreenText.split("\n") }
                         if (enableWrapping) {
-                            val lines = remember(fullscreenText) { fullscreenText.split("\n") }
                             LazyColumn(
                                 modifier = Modifier.fillMaxSize()
                             ) {
@@ -1191,18 +1195,18 @@ fun MainScreen(
                                             .padding(vertical = 1.dp),
                                         verticalAlignment = Alignment.Top
                                     ) {
-                                        // Line number (fixed width, perfect styling)
+                                        // Compact line number
                                         Text(
-                                            text = (index + 1).toString().padStart(3, ' '),
+                                            text = (index + 1).toString(),
                                             fontFamily = selectedFont.fontFamily,
                                             fontSize = 11.sp,
-                                            color = Color(0xFF94A3B8),
+                                            color = Color(0xFF64748B),
                                             lineHeight = 18.sp,
-                                            modifier = Modifier.width(30.dp),
+                                            modifier = Modifier.width(24.dp),
                                             textAlign = TextAlign.End
                                         )
 
-                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
 
                                         // Subtle vertical guideline
                                         Box(
@@ -1212,14 +1216,13 @@ fun MainScreen(
                                                 .background(Color(0xFFE2E8F0))
                                         )
 
-                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
 
-                                        // Wrapping actual text line
+                                        // Syntax-colored text line with soft wrap
                                         Text(
-                                            text = lineText,
+                                            text = formatUboLineToAnnotatedString(lineText),
                                             fontFamily = selectedFont.fontFamily,
                                             fontSize = 11.sp,
-                                            color = Color(0xFF1E293B),
                                             lineHeight = 18.sp,
                                             softWrap = true,
                                             modifier = Modifier.weight(1f)
@@ -1230,7 +1233,14 @@ fun MainScreen(
                         } else {
                             val innerScrollState = rememberScrollState()
                             val horizontalScrollState = rememberScrollState()
-                            val lines = fullscreenText.split("\n")
+                            val formattedAnnotatedText = remember(fullscreenText) {
+                                buildAnnotatedString {
+                                    lines.forEachIndexed { idx, line ->
+                                        append(formatUboLineToAnnotatedString(line))
+                                        if (idx < lines.size - 1) append("\n")
+                                    }
+                                }
+                            }
                             Row(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -1238,12 +1248,15 @@ fun MainScreen(
                             ) {
                                 // Line numbers column
                                 Text(
-                                    text = (1..lines.size).joinToString("\n") { it.toString().padStart(3, ' ') },
+                                    text = (1..lines.size).joinToString("\n") { it.toString() },
                                     fontFamily = selectedFont.fontFamily,
-                                    fontSize = 12.sp,
-                                    color = Color(0xFF94A3B8),
-                                    lineHeight = 20.sp,
-                                    modifier = Modifier.padding(end = 12.dp)
+                                    fontSize = 11.sp,
+                                    color = Color(0xFF64748B),
+                                    lineHeight = 18.sp,
+                                    textAlign = TextAlign.End,
+                                    modifier = Modifier
+                                        .width(24.dp)
+                                        .padding(end = 4.dp)
                                 )
 
                                 // Vertical divider
@@ -1254,15 +1267,14 @@ fun MainScreen(
                                         .background(Color(0xFFE2E8F0))
                                 )
 
-                                Spacer(modifier = Modifier.width(12.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
 
-                                // Actual text content (with horizontal scrolling overflow to prevent line wrapping desync)
+                                // Syntax-colored text content with horizontal scroll
                                 Text(
-                                    text = fullscreenText,
+                                    text = formattedAnnotatedText,
                                     fontFamily = selectedFont.fontFamily,
-                                    fontSize = 12.sp,
-                                    color = Color(0xFF1E293B),
-                                    lineHeight = 20.sp,
+                                    fontSize = 11.sp,
+                                    lineHeight = 18.sp,
                                     modifier = Modifier
                                         .weight(1f)
                                         .horizontalScroll(horizontalScrollState)
@@ -1336,6 +1348,101 @@ fun MainScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+// Syntax Highlighting Helper for uBlock Origin filter rules
+fun formatUboLineToAnnotatedString(line: String): AnnotatedString {
+    return buildAnnotatedString {
+        val trimmed = line.trim()
+        if (trimmed.startsWith("!")) {
+            withStyle(SpanStyle(color = Color(0xFF16A34A), fontWeight = FontWeight.SemiBold)) {
+                append(line)
+            }
+            return@buildAnnotatedString
+        }
+
+        // Cosmetic rules: domain1.com,domain2.com##.selector or ##+js(...) or ###id
+        val cosMatch = Regex("^([^#]*)(##|#@#|#%#|#@%#)(.*)$").matchEntire(line)
+        if (cosMatch != null) {
+            val domainPart = cosMatch.groupValues[1]
+            val sep = cosMatch.groupValues[2]
+            val suffix = cosMatch.groupValues[3]
+
+            // 1. Domains before ##
+            withStyle(SpanStyle(color = Color(0xFF0F172A), fontWeight = FontWeight.SemiBold)) {
+                append(domainPart)
+            }
+
+            // 2. Operators & Rules
+            if (suffix.startsWith("+js")) {
+                val sepPlusJs = "$sep+js"
+                val restOfSuffix = suffix.substring(3)
+                withStyle(SpanStyle(color = Color(0xFFD946EF), fontWeight = FontWeight.ExtraBold)) { // Bright Magenta
+                    append(sepPlusJs)
+                }
+                withStyle(SpanStyle(color = Color(0xFF0284C7), fontWeight = FontWeight.SemiBold)) { // Cyan/Teal
+                    append(restOfSuffix)
+                }
+            } else if (suffix.startsWith(".")) {
+                val sepDot = "$sep."
+                val restOfSuffix = suffix.substring(1)
+                withStyle(SpanStyle(color = Color(0xFF7C3AED), fontWeight = FontWeight.ExtraBold)) { // Bright Violet
+                    append(sepDot)
+                }
+                withStyle(SpanStyle(color = Color(0xFF2563EB), fontWeight = FontWeight.SemiBold)) { // Blue selector
+                    append(restOfSuffix)
+                }
+            } else if (suffix.startsWith("#")) {
+                val sepHash = "$sep#"
+                val restOfSuffix = suffix.substring(1)
+                withStyle(SpanStyle(color = Color(0xFFEA580C), fontWeight = FontWeight.ExtraBold)) { // Orange ###
+                    append(sepHash)
+                }
+                withStyle(SpanStyle(color = Color(0xFF0284C7), fontWeight = FontWeight.SemiBold)) {
+                    append(restOfSuffix)
+                }
+            } else {
+                withStyle(SpanStyle(color = Color(0xFFD946EF), fontWeight = FontWeight.ExtraBold)) { // Magenta ## / #@#
+                    append(sep)
+                }
+                withStyle(SpanStyle(color = Color(0xFF0F172A), fontWeight = FontWeight.Medium)) {
+                    append(suffix)
+                }
+            }
+            return@buildAnnotatedString
+        }
+
+        // Network rules: || or @@
+        if (line.startsWith("||") || line.startsWith("@@")) {
+            val prefix = if (line.startsWith("||")) "||" else "@@"
+            val rest = line.substring(prefix.length)
+            withStyle(SpanStyle(color = if (prefix == "||") Color(0xFF2563EB) else Color(0xFF16A34A), fontWeight = FontWeight.ExtraBold)) {
+                append(prefix)
+            }
+
+            val dollarIdx = rest.indexOf('$')
+            if (dollarIdx != -1) {
+                val urlPattern = rest.substring(0, dollarIdx)
+                val options = rest.substring(dollarIdx)
+                withStyle(SpanStyle(color = Color(0xFF0F172A), fontWeight = FontWeight.SemiBold)) {
+                    append(urlPattern)
+                }
+                withStyle(SpanStyle(color = Color(0xFF9333EA), fontWeight = FontWeight.Bold)) { // Options in Purple
+                    append(options)
+                }
+            } else {
+                withStyle(SpanStyle(color = Color(0xFF0F172A), fontWeight = FontWeight.SemiBold)) {
+                    append(rest)
+                }
+            }
+            return@buildAnnotatedString
+        }
+
+        // Default crisp dark slate text
+        withStyle(SpanStyle(color = Color(0xFF0F172A), fontWeight = FontWeight.SemiBold)) {
+            append(line)
         }
     }
 }
@@ -1471,14 +1578,26 @@ fun ResultCard(
                         .heightIn(max = 130.dp)
                         .background(Color(0xFFF8FAFC), RoundedCornerShape(10.dp))
                         .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(10.dp))
-                        .padding(10.dp)
+                        .padding(8.dp)
                 ) {
                     val innerScrollState = rememberScrollState()
+                    val lines = remember(content) { content.split("\n") }
+                    val annotatedContent = remember(content, title) {
+                        if (content.isEmpty()) {
+                            AnnotatedString("Empty list")
+                        } else {
+                            buildAnnotatedString {
+                                lines.forEachIndexed { idx, line ->
+                                    append(formatUboLineToAnnotatedString(line))
+                                    if (idx < lines.size - 1) append("\n")
+                                }
+                            }
+                        }
+                    }
                     Text(
-                        text = content.ifEmpty { "Empty list" },
+                        text = annotatedContent,
                         fontFamily = fontFamily,
                         fontSize = 11.sp,
-                        color = Color(0xFF334155),
                         lineHeight = 16.sp,
                         modifier = Modifier
                             .fillMaxWidth()

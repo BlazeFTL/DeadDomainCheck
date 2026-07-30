@@ -365,4 +365,56 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
+
+    fun sortUboFilterContent(input: String): String {
+        if (input.isBlank()) return input
+        val lines = input.split("\n")
+        return lines.joinToString("\n") { line ->
+            val trimmed = line.trim()
+            if (trimmed.isEmpty() || trimmed.startsWith("!")) return@joinToString line
+
+            // Cosmetic rules: domain1.com,domain2.com##.selector
+            val cosMatch = Regex("^([^#]*)(##|#@#|#%#|#@%#)(.*)$").matchEntire(line)
+            if (cosMatch != null) {
+                val rawDomains = cosMatch.groupValues[1]
+                val sep = cosMatch.groupValues[2]
+                val suffix = cosMatch.groupValues[3]
+
+                val domainList = rawDomains.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+                if (domainList.size > 1) {
+                    val sortedDomains = domainList.sorted().joinToString(",")
+                    return@joinToString "$sortedDomains$sep$suffix"
+                }
+                return@joinToString line
+            }
+
+            // Network rules with domain= or from= option
+            val domOptMatch = Regex("(domain|from)=([^,\\s]+)").find(line)
+            if (domOptMatch != null) {
+                val fullMatch = domOptMatch.value
+                val key = domOptMatch.groupValues[1]
+                val rawList = domOptMatch.groupValues[2].split('|').map { it.trim() }.filter { it.isNotEmpty() }
+                if (rawList.size > 1) {
+                    val sortedList = rawList.sorted().joinToString("|")
+                    return@joinToString line.replace(fullMatch, "$key=$sortedList")
+                }
+                return@joinToString line
+            }
+
+            // Plain comma or pipe separated domain list
+            if (!line.contains("##") && !line.contains("||") && !line.startsWith("!")) {
+                val isComma = line.contains(",")
+                val isPipe = line.contains("|")
+                if (isComma || isPipe) {
+                    val delim = if (isComma) "," else "|"
+                    val tokens = line.split(delim).map { it.trim() }.filter { it.isNotEmpty() }
+                    if (tokens.size > 1) {
+                        return@joinToString tokens.sorted().joinToString(delim)
+                    }
+                }
+            }
+
+            line
+        }
+    }
 }
