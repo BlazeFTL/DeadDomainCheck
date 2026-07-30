@@ -1200,7 +1200,8 @@ fun MainScreen(
                                             text = (index + 1).toString(),
                                             fontFamily = selectedFont.fontFamily,
                                             fontSize = 11.sp,
-                                            color = Color(0xFF64748B),
+                                            color = Color(0xFF334155),
+                                            fontWeight = FontWeight.Bold,
                                             lineHeight = 18.sp,
                                             modifier = Modifier.widthIn(min = 14.dp),
                                             textAlign = TextAlign.End
@@ -1251,7 +1252,8 @@ fun MainScreen(
                                     text = (1..lines.size).joinToString("\n") { it.toString() },
                                     fontFamily = selectedFont.fontFamily,
                                     fontSize = 11.sp,
-                                    color = Color(0xFF64748B),
+                                    color = Color(0xFF334155),
+                                    fontWeight = FontWeight.Bold,
                                     lineHeight = 18.sp,
                                     textAlign = TextAlign.End,
                                     modifier = Modifier
@@ -1377,13 +1379,9 @@ fun formatUboLineToAnnotatedString(line: String): AnnotatedString {
                 }
             }
 
-            // 2. Operator ## / #@# / #%# / #@%#
-            withStyle(SpanStyle(color = Color(0xFFD946EF), fontWeight = FontWeight.ExtraBold)) { // Bright Magenta
+            // 2. The ENTIRE part starting from ## (operator + rule suffix) in ONE single uniform color!
+            withStyle(SpanStyle(color = Color(0xFF2563EB), fontWeight = FontWeight.Bold)) { // Bright Vibrant Royal Blue
                 append(sep)
-            }
-
-            // 3. The ENTIRE part after ## in ONE single uniform color!
-            withStyle(SpanStyle(color = Color(0xFF0284C7), fontWeight = FontWeight.SemiBold)) { // Vibrant Cyan/Teal
                 append(suffix)
             }
             return@buildAnnotatedString
