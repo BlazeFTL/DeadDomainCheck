@@ -1,34 +1,51 @@
-# Domain Checker
+<div align="center">
 
+# 🌐 Domain Checker
 
-High-fidelity domain resolution tool optimized for uBO filter lists, hostnames, and cosmetic/network rules.
-
+**High-fidelity domain resolution for uBO filter lists, hostnames & cosmetic/network rules**
 
 By **BlazeFTL**
 
+![DNS](https://img.shields.io/badge/DNS-Google%20DoH-4285F4?logo=googlechrome&logoColor=white)
+![Format](https://img.shields.io/badge/format-uBO%20Filter%20Syntax-EF476F)
+![License](https://img.shields.io/badge/license-MIT-blue)
 
-## Features
+</div>
 
+---
 
-- Cleans and optimizes raw domain lists or full uBlock Origin cosmetic/network filter lists
-- Resolves DNS via Google DoH (DNS-over-HTTPS), bypassing carrier/ISP DNS hijacking
-- Parallel live checks to detect dead/unreachable hosts fast
-- Keeps at least one backup server alive when an entire filter group goes dead
-- Outputs in multiple formats: comma-separated, pipe-separated, and processed uBO filter syntax
-- Fullscreen view + one-click copy for large outputs
-- Personalization: accent palettes, gradients, font style (monospace/sans/serif)
+## 🧰 Features
 
+| | Feature |
+|---|---|
+| 🧹 | Cleans & optimizes raw domain lists or full uBO cosmetic/network filter lists |
+| 🔐 | Resolves DNS via Google DoH (DNS-over-HTTPS), bypassing carrier/ISP DNS hijacking |
+| ⚡ | Parallel live checks to detect dead/unreachable hosts fast |
+| 🛡️ | Keeps at least one backup server alive when an entire filter group goes dead |
+| 📤 | Outputs comma-separated, pipe-separated, and processed uBO filter syntax |
+| 🔍 | Fullscreen view + one-click copy for large outputs |
+| 🎨 | Personalization: accent palettes, gradients, font style (monospace/sans/serif) |
 
-<img width="702" height="1560" alt="Screenshot_20260618-112205_Spark Launcher" src="https://github.com/user-attachments/assets/0917c393-a4ce-402c-8e70-fa7fc02d16ac" />
-<img width="702" height="1560" alt="Screenshot_20260618-112208_Spark Launcher" src="https://github.com/user-attachments/assets/de0991f5-e06a-4408-b3eb-55f385b6eade" />
-<img width="702" height="1560" alt="Screenshot_20260618-105617_Spark Launcher" src="https://github.com/user-attachments/assets/1804c2ca-4e29-4da8-89ac-d121655826ec" />
-<img width="702" height="1560" alt="Screenshot_20260618-112324_Spark Launcher" src="https://github.com/user-attachments/assets/7aa252d3-587b-4d54-b969-b7894e9479e4" />
+<br>
 
+## 📸 Screenshots
 
+<div align="center">
+<table>
+<tr>
+<td><img width="220" alt="Screenshot_20260618-112205" src="https://github.com/user-attachments/assets/0917c393-a4ce-402c-8e70-fa7fc02d16ac" /></td>
+<td><img width="220" alt="Screenshot_20260618-112208" src="https://github.com/user-attachments/assets/de0991f5-e06a-4408-b3eb-55f385b6eade" /></td>
+</tr>
+<tr>
+<td><img width="220" alt="Screenshot_20260618-105617" src="https://github.com/user-attachments/assets/1804c2ca-4e29-4da8-89ac-d121655826ec" /></td>
+<td><img width="220" alt="Screenshot_20260618-112324" src="https://github.com/user-attachments/assets/7aa252d3-587b-4d54-b969-b7894e9479e4" /></td>
+</tr>
+</table>
+</div>
 
+<br>
 
-## Usage
-
+## 🚀 Usage
 
 1. Paste domains or uBO filter rules into the input box, or upload a `.txt` file
 2. Click **RUN ANALYSIS**
@@ -40,16 +57,16 @@ By **BlazeFTL**
    - **Processed uBlockOrigin Filters**
 5. Copy or download any output block
 
+<br>
 
-## Demo
-
+## 🧪 Demo
 
 | Input & Analysis | Results |
 |---|---|
 | Paste/upload filter rules, run live DoH checks | Dead/live domain breakdown + processed filter output |
 
+<br>
 
-## License
-
+## 📄 License
 
 MIT
