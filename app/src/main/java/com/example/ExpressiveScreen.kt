@@ -2,6 +2,13 @@
 
 package com.example
 
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.text.selection.DisableSelection
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.BorderStroke
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.text.style.TextAlign
@@ -65,7 +72,7 @@ fun ExpressiveScreen(
         containerColor = colors.surfaceContainer,
         topBar = {
             TopAppBar(
-                title = { Text("Dead domains", fontWeight = FontWeight.ExtraBold) },
+                title = { Text("Dead Domain Checker", fontWeight = FontWeight.ExtraBold, maxLines = 1) },
                 actions = {
                     FilledTonalIconButton(onSettings, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Palette, "Settings") }
                     FilledTonalIconButton(onHelp, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.QuestionMark, "Help") }
@@ -82,7 +89,9 @@ fun ExpressiveScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Your list", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     Text(label.lowercase().replaceFirstChar { it.uppercase() }, color = colors.primary, style = MaterialTheme.typography.labelLarge)
-                    IconButton({ onFullscreen("Input", input) }) { Icon(Icons.Rounded.OpenInFull, "Fullscreen") }
+                    FilledTonalButton({ onFullscreen("Input", input) }, ButtonDefaults.shapes(), Modifier.padding(start = 8.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                        Icon(Icons.Rounded.Fullscreen, null, Modifier.size(20.dp)); Spacer(Modifier.width(4.dp)); Text("Expand")
+                    }
                 }
                 TextField(
                     value = input, onValueChange = vm::onInputTextChange,
@@ -103,30 +112,37 @@ fun ExpressiveScreen(
                 Button(
                     { vm.runEngine() }, ButtonDefaults.shapes(), Modifier.fillMaxWidth().height(52.dp),
                     enabled = input.isNotBlank() && !running,
+                    colors = if (running) ButtonDefaults.buttonColors(disabledContainerColor = colors.secondary, disabledContentColor = Color.White) else ButtonDefaults.buttonColors(),
                 ) {
-                    if (running) LoadingIndicator(Modifier.size(32.dp)) else Icon(Icons.Rounded.PlayArrow, null, Modifier.size(20.dp))
+                    if (running) LoadingIndicator(Modifier.size(32.dp), color = Color.White) else Icon(Icons.Rounded.PlayArrow, null, Modifier.size(20.dp))
                     Spacer(Modifier.width(12.dp))
-                    Text(if (running) "Checking" else "Run analysis", style = MaterialTheme.typography.titleMedium)
+                    Text(if (running) "Checking $done of $total" else "Run analysis", style = MaterialTheme.typography.titleMedium)
                 }
             }
 
             AnimatedVisibility(state != AnalysisState.Idle, enter = expandVertically() + fadeIn()) {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     val logs by vm.logs.collectAsState()
-                    Panel {
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(colors.primary, colors.secondary))).padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("${(progress * 100).toInt()}%", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold, color = colors.primary)
-                                Text("$done of $total checked", color = colors.onSurfaceVariant)
+                                Text("${(progress * 100).toInt()}%", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                                Text(if (running) "Checking your domains" else "All $total checked", color = Color.White)
                             }
-                            if (running) ContainedLoadingIndicator(Modifier.size(48.dp))
-                            else Icon(Icons.Rounded.Verified, "Done", Modifier.size(40.dp), tint = colors.primary)
+                            if (running) ContainedLoadingIndicator(Modifier.size(64.dp), containerColor = Color.White, indicatorColor = colors.primary)
+                            else Icon(Icons.Rounded.Verified, "Done", Modifier.size(52.dp), tint = Color.White)
                         }
                         LinearWavyProgressIndicator(
                             progress = { progress }, modifier = Modifier.fillMaxWidth().height(14.dp),
+                            color = Color.White, trackColor = Color.White.copy(alpha = 0.3f),
                             amplitude = { if (running) 1f else 0f },
                         )
-                        LazyColumn(Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(24.dp))) {
+                    }
+                    Panel {
+                        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 240.dp).clip(RoundedCornerShape(24.dp))) {
                             items(logs, key = { it.domain }) { log ->
                                 val c = when (log.state) { "live" -> Green; "dead" -> Red; "moved" -> Blue; "unsure" -> Orange; else -> Amber }
                                 val name = when (log.state) { "live" -> "Live"; "dead" -> "Dead"; "moved" -> "Moved"; "unsure" -> "Uncertain"; else -> "Skipped" }
@@ -181,12 +197,10 @@ private fun Results(vm: MainViewModel, font: FontFamily, onDownload: () -> Unit,
         Stat(stats.moved, "Moved", Blue); Stat(stats.skipped, "Skipped", Amber)
         Stat(ms?.let { "%.1f s".format(it / 1000.0) } ?: "-", "Time", MaterialTheme.colorScheme.primary)
     }
-    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
-        Column(Modifier.padding(vertical = 4.dp)) {
-            Check("Keep uncertain", keepU) { vm.setKeepUncertain(it) }
-            Check("Keep moved", keepM) { vm.setKeepMoved(it) }
-            Check("Sort A-Z", sorted) { vm.toggleSort() }
-        }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Check("Keep uncertain", keepU) { vm.setKeepUncertain(it) }
+        Check("Keep moved", keepM) { vm.setKeepMoved(it) }
+        Check("Sort A-Z", sorted) { vm.toggleSort() }
     }
 
     val liveList = list(live)
@@ -216,7 +230,6 @@ private fun Results(vm: MainViewModel, font: FontFamily, onDownload: () -> Unit,
                             if (o.count > 0) Text("${o.count} domains", style = MaterialTheme.typography.labelMedium)
                         }
                         if (o.title == "Processed filters") IconButton(onDownload) { Icon(Icons.Rounded.Download, "Download") }
-                        IconButton({ onFullscreen(o.title, o.text) }) { Icon(Icons.Rounded.OpenInFull, "Fullscreen") }
                         IconButton({
                             clipboard.setText(AnnotatedString(o.text))
                             Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
@@ -228,6 +241,11 @@ private fun Results(vm: MainViewModel, font: FontFamily, onDownload: () -> Unit,
                         }.let { it.subSequence(0, it.length - 1) }
                     }
                     Text(preview, Modifier.padding(16.dp), fontFamily = font, fontSize = 12.sp, lineHeight = 18.sp, maxLines = 6, overflow = TextOverflow.Ellipsis)
+                    FilledTonalButton(
+                        { onFullscreen(o.title, o.text) }, ButtonDefaults.shapes(),
+                        Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp).height(44.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = o.color.copy(alpha = 0.14f), contentColor = o.color),
+                    ) { Icon(Icons.Rounded.Fullscreen, null); Spacer(Modifier.width(8.dp)); Text("View full screen") }
                 }
             }
         }
@@ -245,13 +263,20 @@ private fun RowScope.Stat(value: Any, label: String, color: Color) {
 }
 
 @Composable
-private fun Check(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox, onValueChange = onChange).padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+private fun RowScope.Check(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Surface(
+        checked = checked, onCheckedChange = onChange, modifier = Modifier.weight(1f),
+        shape = RoundedCornerShape(if (checked) 28.dp else 16.dp),
+        color = if (checked) c.primary else c.surfaceContainerLowest,
+        contentColor = if (checked) c.onPrimary else c.onSurfaceVariant,
+        border = if (checked) null else BorderStroke(1.5.dp, c.outline),
     ) {
-        Checkbox(checked, onCheckedChange = null)
-        Text(label, Modifier.padding(start = 12.dp))
+        Column(Modifier.padding(vertical = 10.dp, horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(if (checked) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null)
+            Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(if (checked) "On" else "Off", fontSize = 11.sp)
+        }
     }
 }
 
@@ -288,6 +313,55 @@ private fun Info(icon: ImageVector, title: String, body: String) {
             Column(Modifier.padding(start = 12.dp)) {
                 Text(title, fontWeight = FontWeight.Bold)
                 Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+fun FullscreenViewer(visible: Boolean, title: String, text: String, font: FontFamily, onClose: () -> Unit) {
+    AnimatedVisibility(visible, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
+        val colors = MaterialTheme.colorScheme
+        val clipboard = LocalClipboardManager.current
+        val context = LocalContext.current
+        var wrap by remember { mutableStateOf(true) }
+        val lines = remember(text) { text.split("\n") }
+        BackHandler(onBack = onClose)
+        Surface(Modifier.fillMaxSize(), color = colors.surfaceContainer) {
+            Column(Modifier.systemBarsPadding().padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    FilledTonalIconButton(onClose, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Close, "Close") }
+                    Column(Modifier.padding(start = 12.dp)) {
+                        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Lines: ${lines.size}, characters: ${text.length}", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                    }
+                }
+                Surface(Modifier.weight(1f).fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = colors.surfaceContainerLowest) {
+                    SelectionContainer {
+                        LazyColumn(
+                            if (wrap) Modifier.fillMaxSize() else Modifier.fillMaxSize().horizontalScroll(rememberScrollState()),
+                            contentPadding = PaddingValues(12.dp),
+                        ) {
+                            itemsIndexed(lines) { i, line ->
+                                Row(Modifier.padding(vertical = 2.dp)) {
+                                    DisableSelection { Text("${i + 1}", Modifier.width(36.dp), color = colors.primary, fontSize = 11.sp, lineHeight = 20.sp) }
+                                    Text(formatUboLineToAnnotatedString(line), fontFamily = font, fontSize = 13.sp, lineHeight = 20.sp, softWrap = wrap)
+                                }
+                            }
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ToggleButton(wrap, { wrap = it }, Modifier.height(52.dp)) {
+                        Icon(Icons.Rounded.WrapText, null); Spacer(Modifier.width(8.dp)); Text("Wrap")
+                    }
+                    Button({
+                        clipboard.setText(AnnotatedString(text))
+                        Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+                    }, ButtonDefaults.shapes(), Modifier.weight(1f).height(52.dp)) {
+                        Icon(Icons.Rounded.ContentCopy, null); Spacer(Modifier.width(8.dp)); Text("Copy all")
+                    }
+                }
             }
         }
     }
