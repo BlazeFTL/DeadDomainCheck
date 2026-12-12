@@ -1,52 +1,36 @@
 package com.example.ui.theme
 
-import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.unit.dp
 
-private val DarkColorScheme =
-  darkColorScheme(primary = Purple80, secondary = PurpleGrey80, tertiary = Pink80)
-
-private val LightColorScheme =
-  lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40,
-
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-    */
-  )
-
+/** Light MD3 Expressive-style scheme, every role tinted from the chosen accent. */
 @Composable
-fun MyApplicationTheme(
-  darkTheme: Boolean = isSystemInDarkTheme(),
-  // Dynamic color is available on Android 12+
-  dynamicColor: Boolean = true,
-  content: @Composable () -> Unit,
-) {
-  val colorScheme =
-    when {
-      dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-        val context = LocalContext.current
-        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-      }
-
-      darkTheme -> DarkColorScheme
-      else -> LightColorScheme
-    }
-
-  MaterialTheme(colorScheme = colorScheme, typography = Typography, content = content)
+fun MyApplicationTheme(seed: Color, onSeed: Color, content: @Composable () -> Unit) {
+  fun tint(f: Float) = lerp(Color.White, seed, f)
+  val ink = lerp(Color(0xFF1B1B21), seed, 0.08f)
+  val dark = lerp(onSeed, Color.Black, 0.2f)
+  val scheme = lightColorScheme(
+    primary = seed, onPrimary = Color.White,
+    primaryContainer = tint(0.18f), onPrimaryContainer = dark,
+    secondary = onSeed, secondaryContainer = tint(0.18f), onSecondaryContainer = dark,
+    background = tint(0.04f), onBackground = ink,
+    surface = tint(0.04f), onSurface = ink,
+    surfaceVariant = tint(0.09f), onSurfaceVariant = lerp(Color(0xFF55555F), seed, 0.12f),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = tint(0.05f),
+    surfaceContainer = tint(0.07f), surfaceContainerHigh = tint(0.06f),
+    surfaceContainerHighest = tint(0.12f),
+    outline = tint(0.45f), outlineVariant = tint(0.20f),
+  )
+  val shapes = Shapes(
+    extraSmall = RoundedCornerShape(12.dp), small = RoundedCornerShape(16.dp),
+    medium = RoundedCornerShape(20.dp), large = RoundedCornerShape(28.dp),
+    extraLarge = RoundedCornerShape(36.dp),
+  )
+  MaterialTheme(colorScheme = scheme, shapes = shapes, typography = Typography, content = content)
 }

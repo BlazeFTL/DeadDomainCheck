@@ -62,10 +62,12 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             // Force Light Mode as requested by User (beautiful modern light ui)
-            MyApplicationTheme(darkTheme = false, dynamicColor = false) {
+            val vm: MainViewModel = viewModel()
+            val accent by vm.selectedAccent.collectAsState()
+            MyApplicationTheme(accent.primaryColor, accent.secondaryColor) {
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
-                    containerColor = Color.White,
+                    containerColor = MaterialTheme.colorScheme.background,
                     contentWindowInsets = WindowInsets(0, 0, 0, 0)
                 ) { innerPadding ->
                     MainScreen(
@@ -157,13 +159,13 @@ fun MainScreen(
     // Light Neutral Slate Background
     Column(
         modifier = modifier
-            .background(Color(0xFFF8FAFC))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .imePadding()
+            .navigationBarsPadding()
     ) {
         // App header bar (white banner, extends under the status bar)
         Surface(
-            color = Color.White,
-            shadowElevation = 1.dp,
+            color = MaterialTheme.colorScheme.background,
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -184,7 +186,7 @@ fun MainScreen(
                     text = "Dead Domain Checker",
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF1E293B)
+                        color = MaterialTheme.colorScheme.onSurface
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -197,7 +199,7 @@ fun MainScreen(
                     Icon(
                         imageVector = Icons.Default.Settings,
                         contentDescription = "Theme & Font Settings",
-                        tint = Color(0xFF64748B)
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 IconButton(
@@ -207,7 +209,7 @@ fun MainScreen(
                     Icon(
                         imageVector = Icons.Default.HelpOutline,
                         contentDescription = "Help Guide",
-                        tint = Color(0xFF64748B)
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -226,10 +228,10 @@ fun MainScreen(
                 colors = CardDefaults.cardColors(
                     containerColor = labelBgColor
                 ),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(28.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, primaryAccentColor.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
+                    .border(1.dp, primaryAccentColor.copy(alpha = 0.3f), RoundedCornerShape(28.dp))
             ) {
                 Row(
                     modifier = Modifier
@@ -267,10 +269,10 @@ fun MainScreen(
                 colors = CardDefaults.cardColors(
                     containerColor = Color.White
                 ),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(28.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(16.dp))
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(28.dp))
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
@@ -282,7 +284,7 @@ fun MainScreen(
                             text = "INPUT (PASTE LINK OR TEXT)",
                             style = MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF475569)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         )
                         
@@ -295,14 +297,14 @@ fun MainScreen(
                                 modifier = Modifier
                                     .background(
                                         color = when (inputLabel) {
-                                            "READY" -> Color(0xFFF1F5F9)
+                                            "READY" -> MaterialTheme.colorScheme.surfaceVariant
                                             "FETCHING...", "ANALYZING...", "LOADING..." -> Color(0xFFFEF3C7)
                                             "LOADED" -> Color(0xFFECFDF5)
                                             "DONE" -> Color(0xFFD1FAE5)
                                             "HTTP ERROR", "FETCH FAILED", "OPEN FILE ERROR" -> Color(0xFFFEE2E2)
-                                            else -> Color(0xFFF1F5F9)
+                                            else -> MaterialTheme.colorScheme.surfaceVariant
                                         },
-                                        shape = RoundedCornerShape(8.dp)
+                                        shape = RoundedCornerShape(20.dp)
                                     )
                                     .padding(horizontal = 8.dp, vertical = 2.dp)
                             ) {
@@ -311,12 +313,12 @@ fun MainScreen(
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontWeight = FontWeight.ExtraBold,
                                         color = when (inputLabel) {
-                                            "READY" -> Color(0xFF475569)
+                                            "READY" -> MaterialTheme.colorScheme.onSurfaceVariant
                                             "FETCHING...", "ANALYZING...", "LOADING..." -> Color(0xFFB45309)
                                             "LOADED" -> Color(0xFF047857)
                                             "DONE" -> Color(0xFF065F46)
                                             "HTTP ERROR", "FETCH FAILED", "OPEN FILE ERROR" -> Color(0xFFB91C1C)
-                                            else -> Color(0xFF475569)
+                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
                                         }
                                     )
                                 )
@@ -334,7 +336,7 @@ fun MainScreen(
                                 Icon(
                                     imageVector = Icons.Default.OpenInFull,
                                     contentDescription = "Expand Input Content",
-                                    tint = Color(0xFF64748B),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -356,14 +358,14 @@ fun MainScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(180.dp),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(28.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = Color(0xFFF8FAFC),
-                            unfocusedContainerColor = Color(0xFFF8FAFC),
-                            focusedBorderColor = Color(0xFFCBD5E1),
-                            unfocusedBorderColor = Color(0xFFE2E8F0),
-                            focusedTextColor = Color(0xFF1E293B),
-                            unfocusedTextColor = Color(0xFF334155)
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            focusedBorderColor = MaterialTheme.colorScheme.outline,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface
                         ),
                         singleLine = false,
                         textStyle = MaterialTheme.typography.bodyMedium.copy(
@@ -385,12 +387,12 @@ fun MainScreen(
                             onClick = { filePickerLauncher.launch("text/*") },
                             modifier = Modifier
                                 .weight(1f)
-                                .height(48.dp),
-                            shape = RoundedCornerShape(10.dp),
+                                .height(56.dp),
+                            shape = RoundedCornerShape(20.dp),
                             colors = ButtonDefaults.outlinedButtonColors(
                                 contentColor = Color(0xFF0F172A)
                             ),
-                            border = BorderStroke(1.dp, Color(0xFFCBD5E1))
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.UploadFile,
@@ -409,12 +411,12 @@ fun MainScreen(
                             onClick = { viewModel.clearInput() },
                             modifier = Modifier
                                 .weight(1f)
-                                .height(48.dp),
-                            shape = RoundedCornerShape(10.dp),
+                                .height(56.dp),
+                            shape = RoundedCornerShape(20.dp),
                             colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = Color(0xFF64748B)
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                             ),
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Clear,
@@ -423,7 +425,7 @@ fun MainScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                "CLEAR", 
+                                "Clear", 
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold)
                             )
                         }
@@ -438,11 +440,11 @@ fun MainScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(50.dp),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(20.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = primaryAccentColor,
                             contentColor = Color.White,
-                            disabledContainerColor = Color(0xFFE2E8F0),
+                            disabledContainerColor = MaterialTheme.colorScheme.outlineVariant,
                             disabledContentColor = Color(0xFF94A3B8)
                         )
                     ) {
@@ -461,7 +463,7 @@ fun MainScreen(
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("RUN ANALYSIS", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.ExtraBold))
+                            Text("Run analysis", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.ExtraBold))
                         }
                     }
                 }
@@ -476,8 +478,8 @@ fun MainScreen(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(16.dp)),
-                    shape = RoundedCornerShape(16.dp),
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(28.dp)),
+                    shape = RoundedCornerShape(28.dp),
                     colors = CardDefaults.cardColors(containerColor = Color.White)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
@@ -487,10 +489,10 @@ fun MainScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "LIVE VERIFICATION LOG",
+                                text = "Verification log",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF64748B)
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             )
                             if (analysisState == AnalysisState.Running) {
@@ -499,21 +501,6 @@ fun MainScreen(
                                     modifier = Modifier.size(16.dp),
                                     strokeWidth = 2.dp
                                 )
-                            } else {
-                                Box(
-                                    modifier = Modifier
-                                        .background(Color(0xFFECFDF5), RoundedCornerShape(4.dp))
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        "DONE",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            color = Color(0xFF047857),
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 9.sp
-                                        )
-                                    )
-                                }
                             }
                         }
 
@@ -527,7 +514,7 @@ fun MainScreen(
                         ) {
                             Text(
                                 text = if (analysisState == AnalysisState.Completed) "Done" else "Verifying live status...",
-                                style = MaterialTheme.typography.bodySmall.copy(color = Color(0xFF64748B))
+                                style = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
                             )
                             Text(
                                 text = "$processedCount / $totalCount (${(progress * 100).toInt()}%)",
@@ -548,7 +535,7 @@ fun MainScreen(
                                 .height(6.dp)
                                 .clip(CircleShape),
                             color = Color(0xFF22C55E),
-                            trackColor = Color(0xFFF1F5F9)
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant
                         )
 
                         Spacer(modifier = Modifier.height(12.dp))
@@ -557,10 +544,10 @@ fun MainScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(160.dp)
-                                .background(Color(0xFFF8FAFC), RoundedCornerShape(10.dp))
-                                .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(10.dp))
-                                .padding(8.dp)
+                                .height(240.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(20.dp))
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp))
                         ) {
                             if (logs.isEmpty()) {
                                 Text(
@@ -572,7 +559,8 @@ fun MainScreen(
                             } else {
                                 LazyColumn(
                                     modifier = Modifier.fillMaxSize(),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    contentPadding = PaddingValues(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     items(logs, key = { it.domain }) { log ->
                                         val badgeBg = when (log.state) {
@@ -596,9 +584,10 @@ fun MainScreen(
                                         ) {
                                             Box(
                                                 modifier = Modifier
-                                                    .width(62.dp)
-                                                    .background(badgeBg, RoundedCornerShape(4.dp))
-                                                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                                                    .width(76.dp)
+                                                    .height(20.dp)
+                                                    .background(badgeBg, CircleShape)
+                                                    .padding(horizontal = 4.dp),
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Text(
@@ -616,10 +605,11 @@ fun MainScreen(
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
                                                     text = log.domain,
-                                                    fontSize = 11.sp,
+                                                    fontSize = 12.sp,
+                                                    lineHeight = 20.sp,
                                                     fontFamily = FontFamily.Monospace,
                                                     maxLines = 1,
-                                                    color = Color(0xFF334155),
+                                                    color = MaterialTheme.colorScheme.onSurface,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
                                                 Text(
@@ -642,8 +632,8 @@ fun MainScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(top = 12.dp)
-                                    .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(8.dp))
-                                    .background(Color(0xFFF8FAFC), RoundedCornerShape(8.dp))
+                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(20.dp))
                                     .padding(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
@@ -651,13 +641,13 @@ fun MainScreen(
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
-                                    Text("${stats.live} Live", fontWeight = FontWeight.Bold, color = Color(0xFF15803D), fontSize = 12.sp)
-                                    Text("${stats.moved} Moved", fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8), fontSize = 12.sp)
-                                    Text("${stats.unsure} Uncertain", fontWeight = FontWeight.Bold, color = Color(0xFFC2410C), fontSize = 12.sp)
-                                    Text("${stats.dead} Dead", fontWeight = FontWeight.Bold, color = Color(0xFFB91C1C), fontSize = 12.sp)
-                                    Text("${stats.skipped} Skipped", fontWeight = FontWeight.Bold, color = Color(0xFFB45309), fontSize = 12.sp)
+                                    StatPill("${stats.live} Live", Color(0xFF15803D))
+                                    StatPill("${stats.moved} Moved", Color(0xFF1D4ED8))
+                                    StatPill("${stats.unsure} Uncertain", Color(0xFFC2410C))
+                                    StatPill("${stats.dead} Dead", Color(0xFFB91C1C))
+                                    StatPill("${stats.skipped} Skipped", Color(0xFFB45309))
                                     elapsedMs?.let {
-                                        Text(formatMs(it), fontWeight = FontWeight.Bold, color = Color(0xFF6D28D9), fontSize = 12.sp)
+                                        StatPill(formatMs(it), Color(0xFF6D28D9))
                                     }
                                 }
 
@@ -667,36 +657,21 @@ fun MainScreen(
                                 ) {
                                     FilterChip(
                                         selected = keepUncertain,
+                                        leadingIcon = if (keepUncertain) ({ Icon(Icons.Default.Check, null, Modifier.size(16.dp)) }) else null,
                                         onClick = { viewModel.setKeepUncertain(!keepUncertain) },
                                         label = { Text("Keep uncertain", fontSize = 11.sp) }
                                     )
                                     FilterChip(
                                         selected = keepMoved,
+                                        leadingIcon = if (keepMoved) ({ Icon(Icons.Default.Check, null, Modifier.size(16.dp)) }) else null,
                                         onClick = { viewModel.setKeepMoved(!keepMoved) },
                                         label = { Text("Keep moved", fontSize = 11.sp) }
                                     )
-                                    Button(
+                                    AssistChip(
                                         onClick = { viewModel.toggleSort() },
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = Color.White,
-                                            contentColor = Color(0xFF0F172A)
-                                        ),
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                        shape = RoundedCornerShape(6.dp),
-                                        border = BorderStroke(1.dp, Color(0xFFCBD5E1))
-                                    ) {
-                                        Icon(
-                                            imageVector = if (isSorted) Icons.Default.Restore else Icons.Default.Sort,
-                                            contentDescription = "Sort Icon",
-                                            modifier = Modifier.size(13.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            if (isSorted) "Original Order" else "Sort A-Z",
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
+                                        label = { Text(if (isSorted) "Original order" else "Sort A-Z", fontSize = 11.sp) },
+                                        leadingIcon = { Icon(if (isSorted) Icons.Default.Restore else Icons.Default.Sort, null, Modifier.size(16.dp)) }
+                                    )
                                 }
                             }
                         }
@@ -716,7 +691,7 @@ fun MainScreen(
                 // 1. Dead Domains Result Card
                 if (deadToShow.isNotEmpty()) {
                     ResultCard(
-                        title = "DEAD DOMAINS",
+                        title = "Dead domains",
                         badgeText = "${deadToShow.size}",
                         accentColor = Color(0xFFEF4444), // Crimson Red
                         icon = {
@@ -744,7 +719,7 @@ fun MainScreen(
                 // 1b. Uncertain Domains Result Card
                 if (uncertainToShow.isNotEmpty()) {
                     ResultCard(
-                        title = "UNCERTAIN DOMAINS",
+                        title = "Uncertain domains",
                         badgeText = "${uncertainToShow.size}",
                         accentColor = Color(0xFFEA580C),
                         icon = {
@@ -772,7 +747,7 @@ fun MainScreen(
                 // 1c. Moved Domains Result Card
                 if (movedToShow.isNotEmpty()) {
                     ResultCard(
-                        title = "MOVED DOMAINS",
+                        title = "Moved domains",
                         badgeText = "${movedToShow.size}",
                         accentColor = Color(0xFF2563EB),
                         icon = {
@@ -800,7 +775,7 @@ fun MainScreen(
                 // 2. Skipped Wildcards Card
                 if (skippedToShow.isNotEmpty()) {
                     ResultCard(
-                        title = "SKIPPED WILDCARDS",
+                        title = "Skipped wildcards",
                         badgeText = "${skippedToShow.size}",
                         accentColor = Color(0xFFF59E0B), // Vibrant Amber
                         icon = {
@@ -827,7 +802,7 @@ fun MainScreen(
 
                 // 3. Live Comma List Card
                 ResultCard(
-                    title = "WORKING (COMMA)",
+                    title = "Working (comma)",
                     badgeText = "${liveToShow.size}",
                     accentColor = Color(0xFF3B82F6), // Premium Blue
                     icon = {
@@ -853,7 +828,7 @@ fun MainScreen(
 
                 // 4. Live Pipe List Card
                 ResultCard(
-                    title = "WORKING (PIPE)",
+                    title = "Working (pipe)",
                     badgeText = "${liveToShow.size}",
                     accentColor = Color(0xFF8B5CF6), // Royal Purple
                     icon = {
@@ -880,7 +855,7 @@ fun MainScreen(
                 // 5. Processed filters card
                 if (isUboFilter) {
                     ResultCard(
-                        title = "PROCESSED uBlockOrigin FILTERS",
+                        title = "Processed uBlock Origin filters",
                         badgeText = null,
                         accentColor = Color(0xFF10B981), // Emerald Green
                         icon = {
@@ -893,7 +868,7 @@ fun MainScreen(
                         },
                         content = processedFilterToShow,
                         onFullscreen = {
-                            fullscreenTitle = "PROCESSED uBlockOrigin FILTERS"
+                            fullscreenTitle = "Processed uBlock Origin filters"
                             fullscreenText = processedFilterToShow
                             showFullscreenDialog = true
                         },
@@ -922,7 +897,7 @@ fun MainScreen(
                     Icon(
                         imageVector = Icons.Default.HelpOutline,
                         contentDescription = null,
-                        tint = Color(0xFF10B981),
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -942,7 +917,7 @@ fun MainScreen(
                     Text(
                         text = "By BlazeFTL",
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFF10B981),
+                        color = MaterialTheme.colorScheme.primary,
                         style = MaterialTheme.typography.bodyMedium,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth()
@@ -951,10 +926,10 @@ fun MainScreen(
                     Text(
                         text = "Finds dead domains in domain lists and uBlock Origin cosmetic/network filters. Version ${BuildConfig.VERSION_NAME}",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color(0xFF334155)
+                        color = MaterialTheme.colorScheme.onSurface
                     )
 
-                    HorizontalDivider(color = Color(0xFFE2E8F0))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                     Text(
                         text = "Capabilities & Features:",
@@ -964,14 +939,14 @@ fun MainScreen(
                     )
 
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("• Cleans and optimizes list entries or advanced uBlock cosmetic/network filter lists.", fontSize = 13.sp, color = Color(0xFF475569))
-                        Text("• DNS runs over HTTPS (Google, Cloudflare as second opinion), so carrier/ISP DNS hijacking cannot fake a live domain. NXDOMAIN, no address and sinkholed (0.0.0.0) domains are dead.", fontSize = 13.sp, color = Color(0xFF475569))
-                        Text("• HTTPS and HTTP are probed in parallel. Parking pages, expired/suspended sites, deleted hosting sites and 410 are dead. Odd answers (403, 404, 5xx, no response) are uncertain. Redirects to another domain are moved.", fontSize = 13.sp, color = Color(0xFF475569))
-                        Text("• Uncertain and moved domains are kept by default. Use the Keep chips to drop them. Wildcard and unusual entries are never removed. One backup entry stays when a whole rule is dead.", fontSize = 13.sp, color = Color(0xFF475569))
-                        Text("• Supports fullscreen output boxes to browse, copy, or manipulate large lists easily.", fontSize = 13.sp, color = Color(0xFF475569))
+                        Text("• Cleans and optimizes list entries or advanced uBlock cosmetic/network filter lists.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("• DNS runs over HTTPS (Google, Cloudflare as second opinion), so carrier/ISP DNS hijacking cannot fake a live domain. NXDOMAIN, no address and sinkholed (0.0.0.0) domains are dead.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("• HTTPS and HTTP are probed in parallel. Parking pages, expired/suspended sites, deleted hosting sites and 410 are dead. Odd answers (403, 404, 5xx, no response) are uncertain. Redirects to another domain are moved.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("• Uncertain and moved domains are kept by default. Use the Keep chips to drop them. Wildcard and unusual entries are never removed. One backup entry stays when a whole rule is dead.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("• Supports fullscreen output boxes to browse, copy, or manipulate large lists easily.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
 
-                    HorizontalDivider(color = Color(0xFFE2E8F0))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                     Text(
                         text = "How to Use:",
@@ -980,21 +955,21 @@ fun MainScreen(
                         color = Color(0xFF0F172A)
                     )
                     Text(
-                        text = "1. Paste rules, domains or a list link (GitHub, Codeberg, raw URL), or upload a text file via '+ Upload .txt'.\n" +
-                               "2. Click 'RUN ANALYSIS'.\n" +
+                        text = "1. Paste rules, domains or a list link (GitHub, Codeberg, raw URL), or upload a text file via 'Upload .txt'.\n" +
+                               "2. Click 'Run analysis'.\n" +
                                "3. Review progress in the real-time queue log.\n" +
                                "4. Browse output cards or enlarge key areas to copy easily.",
                         fontSize = 13.sp,
-                        color = Color(0xFF475569)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             },
             confirmButton = {
                 Button(
                     onClick = { showHelpDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981))
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) {
-                    Text("GOT IT")
+                    Text("Got it")
                 }
             }
         )
@@ -1037,7 +1012,7 @@ fun MainScreen(
                                 text = "App Personalization",
                                 style = MaterialTheme.typography.titleMedium.copy(
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF1E293B)
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             )
                         }
@@ -1045,19 +1020,19 @@ fun MainScreen(
                         IconButton(
                             onClick = { showSettingsDialog = false },
                             modifier = Modifier
-                                .background(Color(0xFFF1F5F9), CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
                                 .size(30.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = "Close Settings",
-                                tint = Color(0xFF64748B),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
                     }
 
-                    HorizontalDivider(color = Color(0xFFF1F5F9))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
 
                     // Accent Theme Picker
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1065,7 +1040,7 @@ fun MainScreen(
                             text = "SELECT ACCENT PALETTE & GRADIENTS",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = Color(0xFF475569)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
                         // Visual preview of current accent name
@@ -1095,7 +1070,7 @@ fun MainScreen(
                                                 )
                                                 .border(
                                                     width = if (isSelected) 3.dp else 1.dp,
-                                                    color = if (isSelected) Color(0xFF0F172A) else Color(0xFFE2E8F0),
+                                                    color = if (isSelected) Color(0xFF0F172A) else MaterialTheme.colorScheme.outlineVariant,
                                                     shape = CircleShape
                                                 )
                                                 .clickable { viewModel.selectAccent(accent) },
@@ -1124,7 +1099,7 @@ fun MainScreen(
                             text = "SELECT DISPLAY TEXT STYLE",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = Color(0xFF475569)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
                         Row(
@@ -1136,14 +1111,14 @@ fun MainScreen(
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .clip(RoundedCornerShape(28.dp))
                                         .background(
-                                            if (isSelected) primaryAccentColor.copy(alpha = 0.12f) else Color(0xFFF8FAFC)
+                                            if (isSelected) primaryAccentColor.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceContainerLow
                                         )
                                         .border(
                                             width = 1.6.dp,
-                                            color = if (isSelected) primaryAccentColor else Color(0xFFE2E8F0),
-                                            shape = RoundedCornerShape(12.dp)
+                                            color = if (isSelected) primaryAccentColor else MaterialTheme.colorScheme.outlineVariant,
+                                            shape = RoundedCornerShape(28.dp)
                                         )
                                         .clickable { viewModel.selectFont(font) }
                                         .padding(horizontal = 8.dp, vertical = 12.dp),
@@ -1154,7 +1129,7 @@ fun MainScreen(
                                         fontFamily = font.fontFamily,
                                         fontSize = 12.sp,
                                         fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
-                                        color = if (isSelected) secondaryAccentColor else Color(0xFF475569)
+                                        color = if (isSelected) secondaryAccentColor else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
@@ -1163,12 +1138,12 @@ fun MainScreen(
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    HorizontalDivider(color = Color(0xFFF1F5F9))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
 
                     // Dialog Actions
                     Button(
                         onClick = { showSettingsDialog = false },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(20.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = primaryAccentColor,
                             contentColor = Color.White
@@ -1214,13 +1189,13 @@ fun MainScreen(
                                 text = fullscreenTitle,
                                 style = MaterialTheme.typography.titleLarge.copy(
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = Color(0xFF1E293B)
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             )
                             Text(
                                 text = "Detailed analysis list output",
                                 style = MaterialTheme.typography.bodySmall.copy(
-                                    color = Color(0xFF64748B)
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             )
                         }
@@ -1229,13 +1204,13 @@ fun MainScreen(
                         IconButton(
                             onClick = { showFullscreenDialog = false },
                             modifier = Modifier
-                                .background(Color(0xFFF1F5F9), CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
                                 .size(36.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = "Close Fullscreen",
-                                tint = Color(0xFF64748B),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -1243,7 +1218,7 @@ fun MainScreen(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    HorizontalDivider(color = Color(0xFFE2E8F0))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                     Spacer(modifier = Modifier.height(10.dp))
 
@@ -1252,8 +1227,8 @@ fun MainScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
-                            .background(Color(0xFFF8FAFC), RoundedCornerShape(12.dp))
-                            .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(28.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(28.dp))
                             .padding(horizontal = 4.dp, vertical = 6.dp)
                     ) {
                         val lines = remember(fullscreenText) { fullscreenText.split("\n") }
@@ -1273,7 +1248,7 @@ fun MainScreen(
                                             text = (index + 1).toString(),
                                             fontFamily = selectedFont.fontFamily,
                                             fontSize = 11.sp,
-                                            color = Color(0xFF334155),
+                                            color = MaterialTheme.colorScheme.onSurface,
                                             fontWeight = FontWeight.Bold,
                                             lineHeight = 18.sp,
                                             modifier = Modifier.widthIn(min = 14.dp),
@@ -1287,7 +1262,7 @@ fun MainScreen(
                                             modifier = Modifier
                                                 .width(1.dp)
                                                 .height(18.dp)
-                                                .background(Color(0xFFE2E8F0))
+                                                .background(MaterialTheme.colorScheme.outlineVariant)
                                         )
 
                                         Spacer(modifier = Modifier.width(4.dp))
@@ -1325,7 +1300,7 @@ fun MainScreen(
                                     text = (1..lines.size).joinToString("\n") { it.toString() },
                                     fontFamily = selectedFont.fontFamily,
                                     fontSize = 11.sp,
-                                    color = Color(0xFF334155),
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     fontWeight = FontWeight.Bold,
                                     lineHeight = 18.sp,
                                     textAlign = TextAlign.End,
@@ -1339,7 +1314,7 @@ fun MainScreen(
                                     modifier = Modifier
                                         .fillMaxHeight()
                                         .width(1.dp)
-                                        .background(Color(0xFFE2E8F0))
+                                        .background(MaterialTheme.colorScheme.outlineVariant)
                                 )
 
                                 Spacer(modifier = Modifier.width(4.dp))
@@ -1369,11 +1344,11 @@ fun MainScreen(
                         // Word Wrap Toggle Button (High-end modern toggle)
                         OutlinedButton(
                             onClick = { enableWrapping = !enableWrapping },
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, if (enableWrapping) primaryAccentColor else Color(0xFFCBD5E1)),
+                            shape = RoundedCornerShape(20.dp),
+                            border = BorderStroke(1.dp, if (enableWrapping) primaryAccentColor else MaterialTheme.colorScheme.outline),
                             colors = ButtonDefaults.outlinedButtonColors(
                                 containerColor = if (enableWrapping) primaryAccentColor.copy(alpha = 0.08f) else Color.Transparent,
-                                contentColor = if (enableWrapping) secondaryAccentColor else Color(0xFF475569)
+                                contentColor = if (enableWrapping) secondaryAccentColor else MaterialTheme.colorScheme.onSurfaceVariant
                             ),
                             modifier = Modifier.height(44.dp)
                         ) {
@@ -1396,9 +1371,9 @@ fun MainScreen(
                                     clipboardManager.setText(AnnotatedString(fullscreenText))
                                     Toast.makeText(context, "Copied list content!", Toast.LENGTH_SHORT).show()
                                 },
-                                shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF1E293B)),
+                                shape = RoundedCornerShape(20.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
                                 modifier = Modifier.height(44.dp)
                             ) {
                                 Icon(
@@ -1413,7 +1388,7 @@ fun MainScreen(
                             // Clear solid Close button
                             Button(
                                 onClick = { showFullscreenDialog = false },
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(20.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F172A)),
                                 modifier = Modifier.height(44.dp)
                             ) {
@@ -1511,23 +1486,15 @@ fun ResultCard(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(28.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(IntrinsicSize.Min)
         ) {
-            // Elegant Left vertical accent strip
-            Box(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .width(6.dp)
-                    .background(accentColor)
-            )
-
             // Content Column
             Column(
                 modifier = Modifier
@@ -1549,14 +1516,14 @@ fun ResultCard(
                             text = title,
                             style = MaterialTheme.typography.titleSmall.copy(
                                 fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFF1E293B),
+                                color = MaterialTheme.colorScheme.onSurface,
                                 letterSpacing = 0.5.sp
                             )
                         )
                         if (badgeText != null) {
                             Box(
                                 modifier = Modifier
-                                    .background(accentColor.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+                                    .background(accentColor.copy(alpha = 0.12f), RoundedCornerShape(28.dp))
                                     .padding(horizontal = 8.dp, vertical = 2.dp)
                             ) {
                                 Text(
@@ -1583,7 +1550,7 @@ fun ResultCard(
                                 Icon(
                                     imageVector = Icons.Default.Download,
                                     contentDescription = "Download Content",
-                                    tint = Color(0xFF64748B),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -1596,7 +1563,7 @@ fun ResultCard(
                             Icon(
                                 imageVector = Icons.Default.OpenInFull,
                                 contentDescription = "Fullscreen",
-                                tint = Color(0xFF64748B),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -1608,7 +1575,7 @@ fun ResultCard(
                             Icon(
                                 imageVector = Icons.Default.ContentCopy,
                                 contentDescription = "Copy Content",
-                                tint = Color(0xFF64748B),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -1621,10 +1588,10 @@ fun ResultCard(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 130.dp)
-                        .background(Color(0xFFF8FAFC), RoundedCornerShape(10.dp))
-                        .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(10.dp))
-                        .padding(8.dp)
+                        .heightIn(max = with(androidx.compose.ui.platform.LocalDensity.current) { (16.sp * 8).toDp() } + 24.dp)
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(20.dp))
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp))
+                        .padding(12.dp)
                 ) {
                     val innerScrollState = rememberScrollState()
                     val lines = remember(content) { content.split("\n") }
@@ -1653,4 +1620,12 @@ fun ResultCard(
             }
         }
     }
+}
+
+@Composable
+private fun StatPill(text: String, color: Color) {
+    Text(
+        text, color = color, fontWeight = FontWeight.Bold, fontSize = 12.sp,
+        modifier = Modifier.background(color.copy(alpha = 0.1f), CircleShape).padding(horizontal = 10.dp, vertical = 5.dp)
+    )
 }
