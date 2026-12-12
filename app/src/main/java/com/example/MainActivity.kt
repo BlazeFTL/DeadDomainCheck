@@ -165,93 +165,8 @@ fun MainScreen(
         onFullscreen = { t, x -> fullscreenTitle = t; fullscreenText = x; showFullscreenDialog = true },
     )
 
-    if (showHelpDialog) {
-        AlertDialog(
-            onDismissRequest = { showHelpDialog = false },
-            title = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.HelpOutline,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "About Domain Checker",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                    )
-                }
-            },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .verticalScroll(rememberScrollState())
-                        .padding(vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = "By BlazeFTL",
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+    if (showHelpDialog) AboutDialog(BuildConfig.VERSION_NAME) { showHelpDialog = false }
 
-                    Text(
-                        text = "Finds dead domains in domain lists and uBlock Origin cosmetic/network filters. Version ${BuildConfig.VERSION_NAME}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                    Text(
-                        text = "Capabilities & Features:",
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color(0xFF0F172A)
-                    )
-
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("• Cleans and optimizes list entries or advanced uBlock cosmetic/network filter lists.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("• DNS runs over HTTPS (Google, Cloudflare as second opinion), so carrier/ISP DNS hijacking cannot fake a live domain. NXDOMAIN, no address and sinkholed (0.0.0.0) domains are dead.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("• HTTPS and HTTP are probed in parallel. Parking pages, expired/suspended sites, deleted hosting sites and 410 are dead. Odd answers (403, 404, 5xx, no response) are uncertain. Redirects to another domain are moved.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("• Uncertain and moved domains are kept by default. Use the Keep chips to drop them. Wildcard and unusual entries are never removed. One backup entry stays when a whole rule is dead.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("• Supports fullscreen output boxes to browse, copy, or manipulate large lists easily.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                    Text(
-                        text = "How to Use:",
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color(0xFF0F172A)
-                    )
-                    Text(
-                        text = "1. Paste rules, domains or a list link (GitHub, Codeberg, raw URL), or upload a text file via 'Upload .txt'.\n" +
-                               "2. Click 'Run analysis'.\n" +
-                               "3. Review progress in the real-time queue log.\n" +
-                               "4. Browse output cards or enlarge key areas to copy easily.",
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = { showHelpDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                ) {
-                    Text("Got it")
-                }
-            }
-        )
-    }
-
-    // Settings Dialog Implementation
     if (showSettingsDialog) {
         Dialog(
             onDismissRequest = { showSettingsDialog = false }
@@ -327,7 +242,7 @@ fun MainScreen(
                             color = primaryAccentColor
                         )
 
-                        val chunkedAccents = remember { MainViewModel.AppAccent.values().toList().chunked(6) }
+                        val chunkedAccents = remember { MainViewModel.AppAccent.values().toList().chunked(5) }
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             chunkedAccents.forEach { chunk ->
                                 Row(

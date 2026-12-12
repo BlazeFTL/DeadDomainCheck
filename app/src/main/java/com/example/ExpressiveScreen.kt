@@ -2,6 +2,11 @@
 
 package com.example
 
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
 import android.widget.Toast
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
@@ -21,7 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -55,27 +59,24 @@ fun ExpressiveScreen(
     val font by vm.selectedFont.collectAsState()
     val running = state == AnalysisState.Running
     val colors = MaterialTheme.colorScheme
-    val bar = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Scaffold(
-        modifier = modifier.imePadding().nestedScroll(bar.nestedScrollConnection),
+        modifier = modifier.imePadding(),
         containerColor = colors.surfaceContainer,
         topBar = {
-            LargeFlexibleTopAppBar(
+            TopAppBar(
                 title = { Text("Dead domains", fontWeight = FontWeight.ExtraBold) },
-                subtitle = { Text("Clean your filter lists") },
                 actions = {
                     FilledTonalIconButton(onSettings, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Palette, "Settings") }
                     FilledTonalIconButton(onHelp, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.QuestionMark, "Help") }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.surfaceContainer, scrolledContainerColor = colors.surfaceContainer),
-                scrollBehavior = bar,
             )
         },
     ) { pad ->
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pad).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Panel {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -92,20 +93,20 @@ fun ExpressiveScreen(
                     colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onUpload, ButtonDefaults.shapes(), Modifier.weight(1f).height(52.dp)) {
+                    FilledTonalButton(onUpload, ButtonDefaults.shapes(), Modifier.weight(1f).height(48.dp)) {
                         Icon(Icons.Rounded.UploadFile, null); Spacer(Modifier.width(8.dp)); Text("Upload .txt")
                     }
-                    OutlinedButton({ vm.clearInput() }, ButtonDefaults.shapes(), Modifier.weight(1f).height(52.dp)) {
+                    OutlinedButton({ vm.clearInput() }, ButtonDefaults.shapes(), Modifier.weight(1f).height(48.dp)) {
                         Icon(Icons.Rounded.Close, null); Spacer(Modifier.width(8.dp)); Text("Clear")
                     }
                 }
                 Button(
-                    { vm.runEngine() }, ButtonDefaults.shapes(), Modifier.fillMaxWidth().height(72.dp),
+                    { vm.runEngine() }, ButtonDefaults.shapes(), Modifier.fillMaxWidth().height(52.dp),
                     enabled = input.isNotBlank() && !running,
                 ) {
-                    if (running) LoadingIndicator(Modifier.size(40.dp)) else Icon(Icons.Rounded.PlayArrow, null, Modifier.size(28.dp))
+                    if (running) LoadingIndicator(Modifier.size(32.dp)) else Icon(Icons.Rounded.PlayArrow, null, Modifier.size(20.dp))
                     Spacer(Modifier.width(12.dp))
-                    Text(if (running) "Checking" else "Run analysis", style = MaterialTheme.typography.titleLarge)
+                    Text(if (running) "Checking" else "Run analysis", style = MaterialTheme.typography.titleMedium)
                 }
             }
 
@@ -115,11 +116,11 @@ fun ExpressiveScreen(
                     Panel {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("${(progress * 100).toInt()}%", style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.ExtraBold, color = colors.primary)
+                                Text("${(progress * 100).toInt()}%", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold, color = colors.primary)
                                 Text("$done of $total checked", color = colors.onSurfaceVariant)
                             }
-                            if (running) ContainedLoadingIndicator(Modifier.size(72.dp))
-                            else Icon(Icons.Rounded.Verified, "Done", Modifier.size(64.dp), tint = colors.primary)
+                            if (running) ContainedLoadingIndicator(Modifier.size(48.dp))
+                            else Icon(Icons.Rounded.Verified, "Done", Modifier.size(40.dp), tint = colors.primary)
                         }
                         LinearWavyProgressIndicator(
                             progress = { progress }, modifier = Modifier.fillMaxWidth().height(14.dp),
@@ -128,12 +129,17 @@ fun ExpressiveScreen(
                         LazyColumn(Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(24.dp))) {
                             items(logs, key = { it.domain }) { log ->
                                 val c = when (log.state) { "live" -> Green; "dead" -> Red; "moved" -> Blue; "unsure" -> Orange; else -> Amber }
-                                ListItem(
-                                    headlineContent = { Text(log.domain, maxLines = 1, overflow = TextOverflow.Ellipsis, fontFamily = FontFamily.Monospace, fontSize = 13.sp) },
-                                    supportingContent = { Text(log.detail, maxLines = 2, fontSize = 11.sp) },
-                                    leadingContent = { Box(Modifier.size(12.dp).background(c, CircleShape)) },
-                                    colors = ListItemDefaults.colors(containerColor = colors.surfaceContainerLow),
-                                )
+                                val name = when (log.state) { "live" -> "Live"; "dead" -> "Dead"; "moved" -> "Moved"; "unsure" -> "Uncertain"; else -> "Skipped" }
+                                Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        name, color = c, fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                                        modifier = Modifier.width(76.dp).background(c.copy(alpha = 0.14f), CircleShape).padding(vertical = 4.dp),
+                                    )
+                                    Column(Modifier.padding(start = 10.dp)) {
+                                        Text(log.domain, maxLines = 1, overflow = TextOverflow.Ellipsis, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+                                        Text(log.detail, maxLines = 2, fontSize = 11.sp, color = colors.onSurfaceVariant)
+                                    }
+                                }
                             }
                         }
                     }
@@ -146,8 +152,8 @@ fun ExpressiveScreen(
 
 @Composable
 private fun Panel(content: @Composable ColumnScope.() -> Unit) {
-    Surface(shape = RoundedCornerShape(36.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
-        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
+    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
     }
 }
 
@@ -169,16 +175,18 @@ private fun Results(vm: MainViewModel, font: FontFamily, onDownload: () -> Unit,
     fun list(c: Collection<String>) = if (sorted) c.sorted() else c.toList()
 
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Stat(stats.live, "Live", Green, 36); Stat(stats.dead, "Dead", Red, 16); Stat(stats.unsure, "Uncertain", Orange, 36)
+        Stat(stats.live, "Live", Green); Stat(stats.dead, "Dead", Red); Stat(stats.unsure, "Uncertain", Orange)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Stat(stats.moved, "Moved", Blue, 16); Stat(stats.skipped, "Skipped", Amber, 36)
-        Stat(ms?.let { "%.1f s".format(it / 1000.0) } ?: "-", "Time", MaterialTheme.colorScheme.primary, 16)
+        Stat(stats.moved, "Moved", Blue); Stat(stats.skipped, "Skipped", Amber)
+        Stat(ms?.let { "%.1f s".format(it / 1000.0) } ?: "-", "Time", MaterialTheme.colorScheme.primary)
     }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        ToggleButton(keepU, { vm.setKeepUncertain(it) }) { Text("Keep uncertain") }
-        ToggleButton(keepM, { vm.setKeepMoved(it) }) { Text("Keep moved") }
-        ToggleButton(sorted, { vm.toggleSort() }) { Text("Sort A-Z") }
+    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+        Column(Modifier.padding(vertical = 4.dp)) {
+            Check("Keep uncertain", keepU) { vm.setKeepUncertain(it) }
+            Check("Keep moved", keepM) { vm.setKeepMoved(it) }
+            Check("Sort A-Z", sorted) { vm.toggleSort() }
+        }
     }
 
     val liveList = list(live)
@@ -189,37 +197,37 @@ private fun Results(vm: MainViewModel, font: FontFamily, onDownload: () -> Unit,
         domains("Uncertain", unsure, Orange, Icons.Rounded.QuestionMark),
         domains("Moved", moved, Blue, Icons.Rounded.MoveDown),
         domains("Skipped wildcards", skipped, Amber, Icons.Rounded.SkipNext),
-        Out("Working, comma", liveList.joinToString(","), liveList.size, Green, Icons.Rounded.CheckCircle),
-        Out("Working, pipe", liveList.joinToString("|"), liveList.size, Green, Icons.Rounded.CheckCircle),
+        Out("Working (comma)", liveList.joinToString(","), liveList.size, Green, Icons.Rounded.CheckCircle),
+        Out("Working (pipe)", liveList.joinToString("|"), liveList.size, Green, Icons.Rounded.CheckCircle),
         Out("Processed filters", processed, 0, MaterialTheme.colorScheme.primary, Icons.Rounded.AutoFixHigh),
     ).filter { it.text.isNotEmpty() }
 
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        outs.forEachIndexed { i, o ->
-            val top = if (i == 0) 32.dp else 8.dp
-            val bottom = if (i == outs.lastIndex) 32.dp else 8.dp
-            val isFilter = o.title == "Processed filters"
-            Surface(shape = RoundedCornerShape(top, top, bottom, bottom), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
-                Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        outs.forEach { o ->
+            Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+                Column(Modifier.fillMaxWidth()) {
+                    Row(
+                        Modifier.fillMaxWidth().background(o.color.copy(alpha = 0.14f)).padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Icon(o.icon, null, tint = o.color)
-                        Text(
-                            if (o.count > 0) "${o.title} (${o.count})" else o.title,
-                            fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 12.dp),
-                        )
-                        if (isFilter) IconButton(onDownload) { Icon(Icons.Rounded.Download, "Download") }
+                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                            Text(o.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = o.color)
+                            if (o.count > 0) Text("${o.count} domains", style = MaterialTheme.typography.labelMedium)
+                        }
+                        if (o.title == "Processed filters") IconButton(onDownload) { Icon(Icons.Rounded.Download, "Download") }
                         IconButton({ onFullscreen(o.title, o.text) }) { Icon(Icons.Rounded.OpenInFull, "Fullscreen") }
-                        FilledTonalIconButton({
+                        IconButton({
                             clipboard.setText(AnnotatedString(o.text))
                             Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
-                        }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.ContentCopy, "Copy") }
+                        }) { Icon(Icons.Rounded.ContentCopy, "Copy") }
                     }
                     val preview = remember(o.text) {
                         buildAnnotatedString {
                             o.text.lineSequence().take(8).forEach { append(formatUboLineToAnnotatedString(it)); append("\n") }
                         }.let { it.subSequence(0, it.length - 1) }
                     }
-                    Text(preview, fontFamily = font, fontSize = 12.sp, lineHeight = 18.sp, maxLines = 6, overflow = TextOverflow.Ellipsis)
+                    Text(preview, Modifier.padding(16.dp), fontFamily = font, fontSize = 12.sp, lineHeight = 18.sp, maxLines = 6, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -227,11 +235,60 @@ private fun Results(vm: MainViewModel, font: FontFamily, onDownload: () -> Unit,
 }
 
 @Composable
-private fun RowScope.Stat(value: Any, label: String, color: Color, corner: Int) {
-    Surface(Modifier.weight(1f), shape = RoundedCornerShape(corner.dp), color = color.copy(alpha = 0.12f), contentColor = color) {
+private fun RowScope.Stat(value: Any, label: String, color: Color) {
+    Surface(Modifier.weight(1f), shape = RoundedCornerShape(20.dp), color = color.copy(alpha = 0.12f), contentColor = color) {
         Column(Modifier.padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("$value", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
             Text(label, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+@Composable
+private fun Check(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox, onValueChange = onChange).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked, onCheckedChange = null)
+        Text(label, Modifier.padding(start = 12.dp))
+    }
+}
+
+@Composable
+fun AboutDialog(version: String, onDismiss: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxWidth().padding(12.dp), shape = RoundedCornerShape(32.dp), color = colors.surfaceContainer) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Rounded.Verified, null, Modifier.size(56.dp), tint = colors.primary)
+                        Text("Dead Domain Checker", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+                        Text("Version $version by BlazeFTL", color = colors.onSurfaceVariant)
+                    }
+                    Info(Icons.Rounded.FilterList, "Cleans lists", "Domain lists and uBlock Origin cosmetic and network filters.")
+                    Info(Icons.Rounded.Dns, "Secure DNS", "Google and Cloudflare over HTTPS, so your ISP cannot fake results. NXDOMAIN, no address and 0.0.0.0 are dead.")
+                    Info(Icons.Rounded.Language, "Site probing", "HTTPS and HTTP run in parallel. Parked, expired, suspended, deleted and 410 are dead. 403, 404, 5xx or silence are uncertain. Redirects elsewhere are moved.")
+                    Info(Icons.Rounded.Shield, "Safe removal", "Uncertain and moved are kept unless unticked. Wildcards are never removed. One backup entry stays if a whole rule is dead.")
+                    Text("How to use", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
+                    Text("1. Paste rules, domains or a list link, or upload a .txt file.\n2. Tap Run analysis.\n3. Watch the progress and log.\n4. Copy, expand or download the results.", modifier = Modifier.padding(horizontal = 4.dp), lineHeight = 24.sp)
+                }
+                Button(onDismiss, ButtonDefaults.shapes(), Modifier.fillMaxWidth().height(48.dp)) { Text("Got it") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Info(icon: ImageVector, title: String, body: String) {
+    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+        Row(Modifier.fillMaxWidth().padding(14.dp)) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+            Column(Modifier.padding(start = 12.dp)) {
+                Text(title, fontWeight = FontWeight.Bold)
+                Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
