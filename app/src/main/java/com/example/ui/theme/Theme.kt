@@ -1,7 +1,9 @@
 package com.example.ui.theme
 
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -10,6 +12,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 
 /** Light MD3 Expressive-style scheme, every role tinted from the chosen accent. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MyApplicationTheme(seed: Color, onSeed: Color, content: @Composable () -> Unit) {
   fun tint(f: Float) = lerp(Color.White, seed, f)
@@ -32,5 +35,5 @@ fun MyApplicationTheme(seed: Color, onSeed: Color, content: @Composable () -> Un
     medium = RoundedCornerShape(20.dp), large = RoundedCornerShape(28.dp),
     extraLarge = RoundedCornerShape(36.dp),
   )
-  MaterialTheme(colorScheme = scheme, shapes = shapes, typography = Typography, content = content)
+  MaterialExpressiveTheme(colorScheme = scheme, motionScheme = MotionScheme.expressive(), shapes = shapes, typography = Typography, content = content)
 }
