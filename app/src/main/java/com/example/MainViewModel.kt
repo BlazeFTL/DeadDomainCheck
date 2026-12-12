@@ -83,6 +83,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val labelBgColor: Color,
         val gradientBrush: Brush? = null
     ) {
+        M3_BASELINE("Baseline", Color(0xFF6750A4), Color(0xFF4F378B), Color(0xFFF7F7F9)),
+        M3_BLUE("Blue", Color(0xFF0B57D0), Color(0xFF0842A0), Color(0xFFF7F7F9)),
+        M3_INDIGO("Indigo", Color(0xFF4355B9), Color(0xFF2A3F9F), Color(0xFFF7F7F9)),
+        M3_TEAL("Teal", Color(0xFF006A6A), Color(0xFF004F4F), Color(0xFFF7F7F9)),
+        M3_GREEN("Green", Color(0xFF146C2E), Color(0xFF0F5223), Color(0xFFF7F7F9)),
+        M3_OLIVE("Olive", Color(0xFF4C662B), Color(0xFF354E16), Color(0xFFF7F7F9)),
+        M3_GOLD("Gold", Color(0xFF715C00), Color(0xFF564500), Color(0xFFF7F7F9)),
+        M3_ORANGE("Orange", Color(0xFF8B5000), Color(0xFF6A3C00), Color(0xFFF7F7F9)),
+        M3_RED("Red", Color(0xFFB3261E), Color(0xFF8C1D18), Color(0xFFF7F7F9)),
+        M3_PINK("Pink", Color(0xFF984061), Color(0xFF7B2949), Color(0xFFF7F7F9)),
+        M3_DYNAMIC("Wallpaper", Color(0xFF6750A4), Color(0xFF4F378B), Color(0xFFF7F7F9)),
         EMERALD("Emerald Shield", Color(0xFF10B981), Color(0xFF047857), Color(0xFFECFDF5)),
         OCEAN("Ocean Wave", Color(0xFF0EA5E9), Color(0xFF0284C7), Color(0xFFF0F9FF)),
         AMETHYST("Amethyst Spark", Color(0xFF8B5CF6), Color(0xFF6D28D9), Color(0xFFF5F3FF)),
@@ -125,6 +136,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         DisplayFont.entries.firstOrNull { it.name == prefs.getString("font", null) } ?: DisplayFont.MONOSPACE
     )
     val selectedFont: StateFlow<DisplayFont> = _selectedFont.asStateFlow()
+
+    private val _tintBackground = MutableStateFlow(prefs.getBoolean("tint", true))
+    val tintBackground: StateFlow<Boolean> = _tintBackground.asStateFlow()
+
+    fun setTintBackground(value: Boolean) {
+        _tintBackground.value = value
+        prefs.edit().putBoolean("tint", value).apply()
+    }
 
     private val _keepUncertain = MutableStateFlow(prefs.getBoolean("keepUncertain", true))
     val keepUncertain: StateFlow<Boolean> = _keepUncertain.asStateFlow()

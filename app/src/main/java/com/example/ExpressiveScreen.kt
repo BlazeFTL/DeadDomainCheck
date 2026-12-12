@@ -2,6 +2,9 @@
 
 package com.example
 
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.selection.DisableSelection
@@ -89,9 +92,7 @@ fun ExpressiveScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Your list", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     Text(label.lowercase().replaceFirstChar { it.uppercase() }, color = colors.primary, style = MaterialTheme.typography.labelLarge)
-                    FilledTonalButton({ onFullscreen("Input", input) }, ButtonDefaults.shapes(), Modifier.padding(start = 8.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
-                        Icon(Icons.Rounded.Fullscreen, null, Modifier.size(20.dp)); Spacer(Modifier.width(4.dp)); Text("Expand")
-                    }
+                    IconButton({ onFullscreen("Input", input) }) { Icon(Icons.Rounded.Fullscreen, "Expand") }
                 }
                 TextField(
                     value = input, onValueChange = vm::onInputTextChange,
@@ -112,7 +113,7 @@ fun ExpressiveScreen(
                 Button(
                     { vm.runEngine() }, ButtonDefaults.shapes(), Modifier.fillMaxWidth().height(52.dp),
                     enabled = input.isNotBlank() && !running,
-                    colors = if (running) ButtonDefaults.buttonColors(disabledContainerColor = colors.secondary, disabledContentColor = Color.White) else ButtonDefaults.buttonColors(),
+                    colors = if (running) ButtonDefaults.buttonColors(disabledContainerColor = colors.primary, disabledContentColor = Color.White) else ButtonDefaults.buttonColors(),
                 ) {
                     if (running) LoadingIndicator(Modifier.size(32.dp), color = Color.White) else Icon(Icons.Rounded.PlayArrow, null, Modifier.size(20.dp))
                     Spacer(Modifier.width(12.dp))
@@ -124,7 +125,7 @@ fun ExpressiveScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     val logs by vm.logs.collectAsState()
                     Column(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(colors.primary, colors.secondary))).padding(20.dp),
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(lerp(colors.primary, Color.White, 0.25f), colors.primary))).padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -141,7 +142,13 @@ fun ExpressiveScreen(
                             amplitude = { if (running) 1f else 0f },
                         )
                     }
+                    var showLog by remember { mutableStateOf(false) }
                     Panel {
+                        if (!running) Row(Modifier.fillMaxWidth().clickable { showLog = !showLog }, verticalAlignment = Alignment.CenterVertically) {
+                            Text("Verification log (${logs.size})", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            Icon(if (showLog) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, "Toggle log")
+                        }
+                        AnimatedVisibility(running || showLog) {
                         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 240.dp).clip(RoundedCornerShape(24.dp))) {
                             items(logs, key = { it.domain }) { log ->
                                 val c = when (log.state) { "live" -> Green; "dead" -> Red; "moved" -> Blue; "unsure" -> Orange; else -> Amber }
@@ -157,6 +164,7 @@ fun ExpressiveScreen(
                                     }
                                 }
                             }
+                        }
                         }
                     }
                     if (state == AnalysisState.Completed) Results(vm, font.fontFamily, onDownload, onFullscreen)
@@ -190,17 +198,18 @@ private fun Results(vm: MainViewModel, font: FontFamily, onDownload: () -> Unit,
     val context = LocalContext.current
     fun list(c: Collection<String>) = if (sorted) c.sorted() else c.toList()
 
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Stat(stats.live, "Live", Green); Stat(stats.dead, "Dead", Red); Stat(stats.unsure, "Uncertain", Orange)
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Stat(stats.moved, "Moved", Blue); Stat(stats.skipped, "Skipped", Amber)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = 3) {
+        listOf(
+            Triple(stats.live, "Live", Green), Triple(stats.dead, "Dead", Red), Triple(stats.unsure, "Uncertain", Orange),
+            Triple(stats.moved, "Moved", Blue), Triple(stats.skipped, "Skipped", Amber),
+        ).filter { it.first > 0 }.forEach { Stat(it.first, it.second, it.third) }
         Stat(ms?.let { "%.1f s".format(it / 1000.0) } ?: "-", "Time", MaterialTheme.colorScheme.primary)
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Check("Keep uncertain", keepU) { vm.setKeepUncertain(it) }
-        Check("Keep moved", keepM) { vm.setKeepMoved(it) }
-        Check("Sort A-Z", sorted) { vm.toggleSort() }
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Keep", fontWeight = FontWeight.Bold)
+        Check("Uncertain", keepU) { vm.setKeepUncertain(it) }
+        Check("Moved", keepM) { vm.setKeepMoved(it) }
+        Check("A-Z", sorted) { vm.toggleSort() }
     }
 
     val liveList = list(live)
@@ -255,7 +264,7 @@ private fun Results(vm: MainViewModel, font: FontFamily, onDownload: () -> Unit,
 @Composable
 private fun RowScope.Stat(value: Any, label: String, color: Color) {
     Surface(Modifier.weight(1f), shape = RoundedCornerShape(20.dp), color = color.copy(alpha = 0.12f), contentColor = color) {
-        Column(Modifier.padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("$value", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
             Text(label, style = MaterialTheme.typography.labelMedium)
         }
@@ -263,21 +272,17 @@ private fun RowScope.Stat(value: Any, label: String, color: Color) {
 }
 
 @Composable
-private fun RowScope.Check(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun Check(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     val c = MaterialTheme.colorScheme
-    Surface(
-        checked = checked, onCheckedChange = onChange, modifier = Modifier.weight(1f),
-        shape = RoundedCornerShape(if (checked) 28.dp else 16.dp),
-        color = if (checked) c.primary else c.surfaceContainerLowest,
-        contentColor = if (checked) c.onPrimary else c.onSurfaceVariant,
-        border = if (checked) null else BorderStroke(1.5.dp, c.outline),
-    ) {
-        Column(Modifier.padding(vertical = 10.dp, horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(if (checked) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null)
-            Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Text(if (checked) "On" else "Off", fontSize = 11.sp)
-        }
-    }
+    FilterChip(
+        selected = checked, onClick = { onChange(!checked) }, shape = CircleShape,
+        label = { Text(label, fontSize = 12.sp, maxLines = 1) },
+        leadingIcon = { Icon(if (checked) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank, null, Modifier.size(18.dp)) },
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = c.surfaceContainerLowest, selectedContainerColor = c.primary,
+            selectedLabelColor = c.onPrimary, selectedLeadingIconColor = c.onPrimary,
+        ),
+    )
 }
 
 @Composable
@@ -361,6 +366,53 @@ fun FullscreenViewer(visible: Boolean, title: String, text: String, font: FontFa
                     }, ButtonDefaults.shapes(), Modifier.weight(1f).height(52.dp)) {
                         Icon(Icons.Rounded.ContentCopy, null); Spacer(Modifier.width(8.dp)); Text("Copy all")
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AppearanceSheet(vm: MainViewModel, onDismiss: () -> Unit) {
+    val accent by vm.selectedAccent.collectAsState()
+    val font by vm.selectedFont.collectAsState()
+    val tint by vm.tintBackground.collectAsState()
+    val (material, classic) = MainViewModel.AppAccent.entries.partition { it.name.startsWith("M3_") }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Appearance", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+            listOf("Material 3" to material, "Classic" to classic).forEach { (name, list) ->
+                Text(name, style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    list.forEach { a ->
+                        Box(
+                            Modifier.size(44.dp).clip(if (a == accent) RoundedCornerShape(14.dp) else CircleShape)
+                                .background(a.gradientBrush ?: SolidColor(a.primaryColor)).clickable { vm.selectAccent(a) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (a == accent) Icon(Icons.Rounded.Check, a.displayName, tint = Color.White)
+                            else if (a == MainViewModel.AppAccent.M3_DYNAMIC) Icon(Icons.Rounded.Wallpaper, a.displayName, tint = Color.White)
+                        }
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Tinted background", fontWeight = FontWeight.Bold)
+                    Text("Use the accent color behind cards", style = MaterialTheme.typography.labelMedium)
+                }
+                Switch(tint, vm::setTintBackground)
+            }
+            Text("List font", style = MaterialTheme.typography.titleSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MainViewModel.DisplayFont.entries.forEach { f ->
+                    FilterChip(
+                        selected = f == font, onClick = { vm.selectFont(f) },
+                        label = { Text(f.displayName.substringAfter(' '), fontFamily = f.fontFamily) },
+                    )
                 }
             }
         }
