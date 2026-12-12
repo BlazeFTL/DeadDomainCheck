@@ -6,6 +6,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
@@ -54,12 +55,18 @@ import com.example.ui.theme.MyApplicationTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // App is always light: dark status/nav icons, transparent bars
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+        )
         setContent {
             // Force Light Mode as requested by User (beautiful modern light ui)
             MyApplicationTheme(darkTheme = false, dynamicColor = false) {
                 Scaffold(
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
+                    containerColor = Color.White,
+                    contentWindowInsets = WindowInsets(0, 0, 0, 0)
                 ) { innerPadding ->
                     MainScreen(
                         modifier = Modifier
@@ -95,6 +102,12 @@ fun MainScreen(
     val processedFilter by viewModel.processedFilter.collectAsState()
     val isSorted by viewModel.isSorted.collectAsState()
     val isUboFilter by viewModel.isUboFilter.collectAsState()
+    val stats by viewModel.stats.collectAsState()
+    val movedPool by viewModel.movedPool.collectAsState()
+    val uncertainPool by viewModel.uncertainPool.collectAsState()
+    val keepUncertain by viewModel.keepUncertain.collectAsState()
+    val keepMoved by viewModel.keepMoved.collectAsState()
+    val elapsedMs by viewModel.elapsedMs.collectAsState()
 
     // Personalization preference states
     val selectedAccent by viewModel.selectedAccent.collectAsState()
@@ -145,70 +158,57 @@ fun MainScreen(
     Column(
         modifier = modifier
             .background(Color(0xFFF8FAFC))
+            .imePadding()
     ) {
-        // App header bar (Center Aligned, Pure White Banner)
+        // App header bar (white banner, extends under the status bar)
         Surface(
             color = Color.White,
             shadowElevation = 1.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Box(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 14.dp, horizontal = 16.dp)
+                    .statusBarsPadding()
+                    .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                // Centered portion
-                Row(
-                    modifier = Modifier.align(Alignment.Center),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
+                Icon(
+                    imageVector = Icons.Default.CheckCircle,
+                    contentDescription = "Success Verification",
+                    tint = primaryAccentColor,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Dead Domain Checker",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF1E293B)
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(
+                    onClick = { showSettingsDialog = true },
+                    modifier = Modifier.size(40.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.CheckCircle,
-                        contentDescription = "Success Verification",
-                        tint = primaryAccentColor,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "uBlockOrigin Filters Domain Checker",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF1E293B)
-                        ),
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        imageVector = Icons.Default.Settings,
+                        contentDescription = "Theme & Font Settings",
+                        tint = Color(0xFF64748B)
                     )
                 }
-
-                // Settings & Help Buttons aligned to top right
-                Row(
-                    modifier = Modifier.align(Alignment.CenterEnd),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                IconButton(
+                    onClick = { showHelpDialog = true },
+                    modifier = Modifier.size(40.dp)
                 ) {
-                    IconButton(
-                        onClick = { showSettingsDialog = true },
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Settings,
-                            contentDescription = "Theme & Font Settings",
-                            tint = Color(0xFF64748B)
-                        )
-                    }
-
-                    IconButton(
-                        onClick = { showHelpDialog = true },
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.HelpOutline,
-                            contentDescription = "Help Guide",
-                            tint = Color(0xFF64748B)
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Default.HelpOutline,
+                        contentDescription = "Help Guide",
+                        tint = Color(0xFF64748B)
+                    )
                 }
             }
         }
@@ -253,7 +253,7 @@ fun MainScreen(
                             )
                         )
                         Text(
-                            text = "Quad-Layer Logic: DNS + Wildcard Trap + HTTP/S Fetch",
+                            text = "DoH DNS + HTTPS/HTTP race + parking detection",
                             style = MaterialTheme.typography.bodySmall.copy(
                                 color = primaryAccentColor
                             )
@@ -349,7 +349,7 @@ fun MainScreen(
                         onValueChange = { viewModel.onInputTextChange(it) },
                         placeholder = {
                             Text(
-                                "Paste GitHub raw filters link, local lists content, or specific uBO host files...",
+                                "Paste a list link (GitHub, Codeberg, raw), filter rules, or domains...",
                                 style = MaterialTheme.typography.bodyMedium.copy(color = Color(0xFF94A3B8))
                             )
                         },
@@ -574,29 +574,35 @@ fun MainScreen(
                                     modifier = Modifier.fillMaxSize(),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    items(logs) { log ->
+                                    items(logs, key = { it.domain }) { log ->
+                                        val badgeBg = when (log.state) {
+                                            "live" -> Color(0xFFDCFCE7)
+                                            "dead" -> Color(0xFFFEE2E2)
+                                            "moved" -> Color(0xFFDBEAFE)
+                                            "unsure" -> Color(0xFFFFEDD5)
+                                            else -> Color(0xFFFEF3C7) // skipped
+                                        }
+                                        val badgeText = when (log.state) {
+                                            "live" -> Color(0xFF15803D)
+                                            "dead" -> Color(0xFFB91C1C)
+                                            "moved" -> Color(0xFF1D4ED8)
+                                            "unsure" -> Color(0xFFC2410C)
+                                            else -> Color(0xFFB45309) // skipped
+                                        }
+                                        val badgeLabel = if (log.state == "unsure") "UNCERTAIN" else log.state.uppercase()
                                         Row(
-                                            verticalAlignment = Alignment.CenterVertically,
+                                            verticalAlignment = Alignment.Top,
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
-                                            // Badge pill
-                                            val badgeBg = when (log.second) {
-                                                "live" -> Color(0xFFDCFCE7)
-                                                "dead" -> Color(0xFFFEE2E2)
-                                                else -> Color(0xFFFEF3C7) // skipped
-                                            }
-                                            val badgeText = when (log.second) {
-                                                "live" -> Color(0xFF15803D)
-                                                "dead" -> Color(0xFFB91C1C)
-                                                else -> Color(0xFFB45309) // skipped
-                                            }
                                             Box(
                                                 modifier = Modifier
+                                                    .width(62.dp)
                                                     .background(badgeBg, RoundedCornerShape(4.dp))
-                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                                                contentAlignment = Alignment.Center
                                             ) {
                                                 Text(
-                                                    text = log.second.uppercase(),
+                                                    text = badgeLabel,
                                                     style = MaterialTheme.typography.labelSmall.copy(
                                                         fontSize = 8.sp,
                                                         fontWeight = FontWeight.ExtraBold,
@@ -607,61 +613,68 @@ fun MainScreen(
 
                                             Spacer(modifier = Modifier.width(8.dp))
 
-                                            Text(
-                                                text = log.first,
-                                                fontSize = 11.sp,
-                                                fontFamily = FontFamily.Monospace,
-                                                maxLines = 1,
-                                                color = Color(0xFF334155),
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = log.domain,
+                                                    fontSize = 11.sp,
+                                                    fontFamily = FontFamily.Monospace,
+                                                    maxLines = 1,
+                                                    color = Color(0xFF334155),
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = log.detail,
+                                                    fontSize = 10.sp,
+                                                    color = Color(0xFF94A3B8),
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
 
-                        // Summary & Sort Section
-                        val liveCount = currentLivePool.size
-                        val deadCount = currentDeadPool.size
-                        val skipCount = currentSkippedPool.size
-
+                        // Summary & Options Section
                         if (analysisState == AnalysisState.Completed) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(top = 12.dp)
+                                    .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(8.dp))
+                                    .background(Color(0xFFF8FAFC), RoundedCornerShape(8.dp))
+                                    .padding(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(8.dp))
-                                        .background(Color(0xFFF8FAFC), RoundedCornerShape(8.dp))
-                                        .padding(8.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Text(
-                                            text = "$liveCount Live",
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF15803D),
-                                            fontSize = 12.sp
-                                        )
-                                        Text(
-                                            text = "$deadCount Dead",
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFFB91C1C),
-                                            fontSize = 12.sp
-                                        )
-                                        Text(
-                                            text = "$skipCount Skipped",
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFFB45309),
-                                            fontSize = 12.sp
-                                        )
+                                    Text("${stats.live} Live", fontWeight = FontWeight.Bold, color = Color(0xFF15803D), fontSize = 12.sp)
+                                    Text("${stats.moved} Moved", fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8), fontSize = 12.sp)
+                                    Text("${stats.unsure} Uncertain", fontWeight = FontWeight.Bold, color = Color(0xFFC2410C), fontSize = 12.sp)
+                                    Text("${stats.dead} Dead", fontWeight = FontWeight.Bold, color = Color(0xFFB91C1C), fontSize = 12.sp)
+                                    Text("${stats.skipped} Skipped", fontWeight = FontWeight.Bold, color = Color(0xFFB45309), fontSize = 12.sp)
+                                    elapsedMs?.let {
+                                        Text(formatMs(it), fontWeight = FontWeight.Bold, color = Color(0xFF6D28D9), fontSize = 12.sp)
                                     }
+                                }
 
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    FilterChip(
+                                        selected = keepUncertain,
+                                        onClick = { viewModel.setKeepUncertain(!keepUncertain) },
+                                        label = { Text("Keep uncertain", fontSize = 11.sp) }
+                                    )
+                                    FilterChip(
+                                        selected = keepMoved,
+                                        onClick = { viewModel.setKeepMoved(!keepMoved) },
+                                        label = { Text("Keep moved", fontSize = 11.sp) }
+                                    )
                                     Button(
                                         onClick = { viewModel.toggleSort() },
                                         colors = ButtonDefaults.buttonColors(
@@ -696,6 +709,8 @@ fun MainScreen(
                 val liveToShow = if (isSorted) currentLivePool.sorted() else currentLivePool
                 val deadToShow = if (isSorted) currentDeadPool.sorted() else currentDeadPool
                 val skippedToShow = if (isSorted) currentSkippedPool.sorted() else currentSkippedPool
+                val uncertainToShow = if (isSorted) uncertainPool.sorted() else uncertainPool
+                val movedToShow = if (isSorted) movedPool.sorted() else movedPool
                 val processedFilterToShow = if (isSorted) viewModel.sortUboFilterContent(processedFilter) else processedFilter
 
                 // 1. Dead Domains Result Card
@@ -721,6 +736,62 @@ fun MainScreen(
                         onCopy = {
                             clipboardManager.setText(AnnotatedString(deadToShow.joinToString("\n")))
                             Toast.makeText(context, "Copied Dead list to Clipboard!", Toast.LENGTH_SHORT).show()
+                        },
+                        fontFamily = selectedFont.fontFamily
+                    )
+                }
+
+                // 1b. Uncertain Domains Result Card
+                if (uncertainToShow.isNotEmpty()) {
+                    ResultCard(
+                        title = "UNCERTAIN DOMAINS",
+                        badgeText = "${uncertainToShow.size}",
+                        accentColor = Color(0xFFEA580C),
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Default.HelpOutline,
+                                contentDescription = "Uncertain Icon",
+                                tint = Color(0xFFEA580C),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        content = uncertainToShow.joinToString("\n"),
+                        onFullscreen = {
+                            fullscreenTitle = "UNCERTAIN DOMAINS (${uncertainToShow.size})"
+                            fullscreenText = uncertainToShow.joinToString("\n")
+                            showFullscreenDialog = true
+                        },
+                        onCopy = {
+                            clipboardManager.setText(AnnotatedString(uncertainToShow.joinToString("\n")))
+                            Toast.makeText(context, "Copied Uncertain list!", Toast.LENGTH_SHORT).show()
+                        },
+                        fontFamily = selectedFont.fontFamily
+                    )
+                }
+
+                // 1c. Moved Domains Result Card
+                if (movedToShow.isNotEmpty()) {
+                    ResultCard(
+                        title = "MOVED DOMAINS",
+                        badgeText = "${movedToShow.size}",
+                        accentColor = Color(0xFF2563EB),
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Default.Info,
+                                contentDescription = "Moved Icon",
+                                tint = Color(0xFF2563EB),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        content = movedToShow.joinToString("\n"),
+                        onFullscreen = {
+                            fullscreenTitle = "MOVED DOMAINS (${movedToShow.size})"
+                            fullscreenText = movedToShow.joinToString("\n")
+                            showFullscreenDialog = true
+                        },
+                        onCopy = {
+                            clipboardManager.setText(AnnotatedString(movedToShow.joinToString("\n")))
+                            Toast.makeText(context, "Copied Moved list!", Toast.LENGTH_SHORT).show()
                         },
                         fontFamily = selectedFont.fontFamily
                     )
@@ -756,7 +827,7 @@ fun MainScreen(
 
                 // 3. Live Comma List Card
                 ResultCard(
-                    title = "LIVE (COMMA)",
+                    title = "WORKING (COMMA)",
                     badgeText = "${liveToShow.size}",
                     accentColor = Color(0xFF3B82F6), // Premium Blue
                     icon = {
@@ -767,22 +838,22 @@ fun MainScreen(
                             modifier = Modifier.size(18.dp)
                         )
                     },
-                    content = if (liveToShow.isEmpty()) "Empty" else liveToShow.joinToString(","),
+                    content = liveToShow.joinToString(","),
                     onFullscreen = {
-                        fullscreenTitle = "LIVE (COMMA)"
-                        fullscreenText = if (liveToShow.isEmpty()) "Empty" else liveToShow.joinToString(",")
+                        fullscreenTitle = "WORKING (COMMA)"
+                        fullscreenText = liveToShow.joinToString(",")
                         showFullscreenDialog = true
                     },
                     onCopy = {
-                        clipboardManager.setText(AnnotatedString(if (liveToShow.isEmpty()) "Empty" else liveToShow.joinToString(",")))
-                        Toast.makeText(context, "Copied Live Comma list!", Toast.LENGTH_SHORT).show()
+                        clipboardManager.setText(AnnotatedString(liveToShow.joinToString(",")))
+                        Toast.makeText(context, if (liveToShow.isEmpty()) "Nothing to copy" else "Copied Live Comma list!", Toast.LENGTH_SHORT).show()
                     },
                     fontFamily = selectedFont.fontFamily
                 )
 
                 // 4. Live Pipe List Card
                 ResultCard(
-                    title = "LIVE (PIPE)",
+                    title = "WORKING (PIPE)",
                     badgeText = "${liveToShow.size}",
                     accentColor = Color(0xFF8B5CF6), // Royal Purple
                     icon = {
@@ -793,15 +864,15 @@ fun MainScreen(
                             modifier = Modifier.size(18.dp)
                         )
                     },
-                    content = if (liveToShow.isEmpty()) "Empty" else liveToShow.joinToString("|"),
+                    content = liveToShow.joinToString("|"),
                     onFullscreen = {
-                        fullscreenTitle = "LIVE (PIPE)"
-                        fullscreenText = if (liveToShow.isEmpty()) "Empty" else liveToShow.joinToString("|")
+                        fullscreenTitle = "WORKING (PIPE)"
+                        fullscreenText = liveToShow.joinToString("|")
                         showFullscreenDialog = true
                     },
                     onCopy = {
-                        clipboardManager.setText(AnnotatedString(if (liveToShow.isEmpty()) "Empty" else liveToShow.joinToString("|")))
-                        Toast.makeText(context, "Copied Live Pipe list!", Toast.LENGTH_SHORT).show()
+                        clipboardManager.setText(AnnotatedString(liveToShow.joinToString("|")))
+                        Toast.makeText(context, if (liveToShow.isEmpty()) "Nothing to copy" else "Copied Live Pipe list!", Toast.LENGTH_SHORT).show()
                     },
                     fontFamily = selectedFont.fontFamily
                 )
@@ -837,6 +908,8 @@ fun MainScreen(
                     )
                 }
             }
+
+            Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
         }
     }
 
@@ -876,7 +949,7 @@ fun MainScreen(
                     )
 
                     Text(
-                        text = "This utility performs high-fidelity domain resolution, optimized specifically for lists, uBO hosts, and cosmetic/network filters.",
+                        text = "Finds dead domains in domain lists and uBlock Origin cosmetic/network filters. Version ${BuildConfig.VERSION_NAME}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color(0xFF334155)
                     )
@@ -892,9 +965,9 @@ fun MainScreen(
 
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("• Cleans and optimizes list entries or advanced uBlock cosmetic/network filter lists.", fontSize = 13.sp, color = Color(0xFF475569))
-                        Text("• Safely resolves DNS via HTTPS Google DNS-over-HTTPS (DoH), bypassing cellular carrier/ISP DNS hijacking.", fontSize = 13.sp, color = Color(0xFF475569))
-                        Text("• Performs parallel checks to query responsive servers and filter out dead hostnames cleanly and fast.", fontSize = 13.sp, color = Color(0xFF475569))
-                        Text("• Keeps at least one reference/backup server alive when replacing list items of a fully dead host list.", fontSize = 13.sp, color = Color(0xFF475569))
+                        Text("• DNS runs over HTTPS (Google, Cloudflare as second opinion), so carrier/ISP DNS hijacking cannot fake a live domain. NXDOMAIN, no address and sinkholed (0.0.0.0) domains are dead.", fontSize = 13.sp, color = Color(0xFF475569))
+                        Text("• HTTPS and HTTP are probed in parallel. Parking pages, expired/suspended sites, deleted hosting sites and 410 are dead. Odd answers (403, 404, 5xx, no response) are uncertain. Redirects to another domain are moved.", fontSize = 13.sp, color = Color(0xFF475569))
+                        Text("• Uncertain and moved domains are kept by default. Use the Keep chips to drop them. Wildcard and unusual entries are never removed. One backup entry stays when a whole rule is dead.", fontSize = 13.sp, color = Color(0xFF475569))
                         Text("• Supports fullscreen output boxes to browse, copy, or manipulate large lists easily.", fontSize = 13.sp, color = Color(0xFF475569))
                     }
 
@@ -907,7 +980,7 @@ fun MainScreen(
                         color = Color(0xFF0F172A)
                     )
                     Text(
-                        text = "1. Paste rules or domain lists in the text box, or upload any local text file via '+ Upload .txt'.\n" +
+                        text = "1. Paste rules, domains or a list link (GitHub, Codeberg, raw URL), or upload a text file via '+ Upload .txt'.\n" +
                                "2. Click 'RUN ANALYSIS'.\n" +
                                "3. Review progress in the real-time queue log.\n" +
                                "4. Browse output cards or enlarge key areas to copy easily.",
@@ -1366,7 +1439,7 @@ fun formatUboLineToAnnotatedString(line: String): AnnotatedString {
         }
 
         // Cosmetic rules: domain1.com,domain2.com##.selector or ##+js(...) or ###id
-        val cosMatch = Regex("^([^#]*)(##|#@#|#%#|#@%#)(.*)$").matchEntire(line)
+        val cosMatch = DomainCheckerEngine.COSMETIC_RE.matchEntire(line)
         if (cosMatch != null) {
             val domainPart = cosMatch.groupValues[1]
             val sep = cosMatch.groupValues[2]

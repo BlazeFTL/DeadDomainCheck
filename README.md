@@ -20,7 +20,7 @@ By **BlazeFTL**
 |---|---|
 | 🧹 | Cleans & optimizes raw domain lists or full uBO cosmetic/network filter lists |
 | 🔐 | Resolves DNS via Google DoH (DNS-over-HTTPS), bypassing carrier/ISP DNS hijacking |
-| ⚡ | Parallel live checks to detect dead/unreachable hosts fast |
+| ⚡ | Parallel HTTPS/HTTP race with retries; parking pages, suspended/deleted sites, NXDOMAIN and sinkholes are dead; odd answers are uncertain, other-domain redirects are moved |
 | 🛡️ | Keeps at least one backup server alive when an entire filter group goes dead |
 | 📤 | Outputs comma-separated, pipe-separated, and processed uBO filter syntax |
 | 🔍 | Fullscreen view + one-click copy for large outputs |
@@ -52,10 +52,25 @@ By **BlazeFTL**
 3. Watch live verification progress in the queue log
 4. Browse results:
    - **Dead Domains**
-   - **Live (comma)**
-   - **Live (pipe)**
+   - **Uncertain** and **Moved** domains (kept by default, toggle with the Keep chips)
+   - **Working (comma)**
+   - **Working (pipe)**
    - **Processed uBlockOrigin Filters**
 5. Copy or download any output block
+
+<br>
+
+## 🏗️ Build
+
+Run **Actions → Build APK → Run workflow**:
+
+| Option | Effect |
+|---|---|
+| Make a GitHub release | Tags `vX.Y.Z`, attaches the APK, writes a changelog from commits since the last tag |
+| Bump version | `version.txt` goes 1.0.0 → 1.0.9 → 1.1.0 → ... and is committed back |
+| Shrink APK | R8, resource shrinking and PNG crunching |
+
+Every build is signed with the committed `debug.keystore`, so all APKs update over each other. The APK is uploaded as a plain `.apk` (not zipped). Pushes to `main` also build.
 
 <br>
 

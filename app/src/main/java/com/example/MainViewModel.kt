@@ -3,26 +3,74 @@ package com.example
 import android.app.Application
 import android.content.Context
 import android.net.Uri
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.io.BufferedReader
-import java.io.InputStreamReader
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 
 sealed class AnalysisState {
     object Idle : AnalysisState()
     object Running : AnalysisState()
     object Completed : AnalysisState()
+}
+
+/** One row of the live log. state is one of: live, moved, unsure, dead, skip. */
+data class LogEntry(val domain: String, val state: String, val detail: String)
+
+data class Stats(
+    val live: Int = 0,
+    val moved: Int = 0,
+    val unsure: Int = 0,
+    val dead: Int = 0,
+    val skipped: Int = 0
+)
+
+private const val CONCURRENCY = 16
+private const val LOG_LIMIT = 1000
+private const val BACKUP_MARK = "! All Dead Kept One Backup"
+
+private val UBO_PIPE_RE = Regex("(?:domain|from)=[^,\\s]+\\|[^,\\s]+")
+private val URL_RE = Regex("^https?://[^\\s]+\\.[^\\s]+$")
+private val GITHUB_BLOB_RE = Regex("^https://github\\.com/([^/]+)/([^/]+)/blob/(.+)$")
+private val CODEBERG_SRC_RE = Regex("^https://codeberg\\.org/([^/]+)/([^/]+)/src/(.+)$")
+private val GITLAB_BLOB_RE = Regex("^(https://gitlab\\.com/.+)/-/blob/(.+)$")
+
+private fun toRawUrl(input: String): String {
+    val u = input.substringBefore('#')
+    GITHUB_BLOB_RE.find(u)?.let {
+        val (user, repo, rest) = it.destructured
+        return "https://raw.githubusercontent.com/$user/$repo/${rest.substringBefore('?')}"
+    }
+    CODEBERG_SRC_RE.find(u)?.let {
+        val (user, repo, rest) = it.destructured
+        return "https://codeberg.org/$user/$repo/raw/${rest.substringBefore('?')}"
+    }
+    GITLAB_BLOB_RE.find(u)?.let {
+        val (base, rest) = it.destructured
+        return "$base/-/raw/${rest.substringBefore('?')}"
+    }
+    return u
 }
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -66,22 +114,59 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         SERIF("Readable Serif", FontFamily.Serif)
     }
 
-    private val _selectedAccent = MutableStateFlow(AppAccent.EMERALD)
+    private val prefs = application.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    private val _selectedAccent = MutableStateFlow(
+        AppAccent.entries.firstOrNull { it.name == prefs.getString("accent", null) } ?: AppAccent.EMERALD
+    )
     val selectedAccent: StateFlow<AppAccent> = _selectedAccent.asStateFlow()
 
-    private val _selectedFont = MutableStateFlow(DisplayFont.MONOSPACE)
+    private val _selectedFont = MutableStateFlow(
+        DisplayFont.entries.firstOrNull { it.name == prefs.getString("font", null) } ?: DisplayFont.MONOSPACE
+    )
     val selectedFont: StateFlow<DisplayFont> = _selectedFont.asStateFlow()
+
+    private val _keepUncertain = MutableStateFlow(prefs.getBoolean("keepUncertain", true))
+    val keepUncertain: StateFlow<Boolean> = _keepUncertain.asStateFlow()
+
+    private val _keepMoved = MutableStateFlow(prefs.getBoolean("keepMoved", true))
+    val keepMoved: StateFlow<Boolean> = _keepMoved.asStateFlow()
 
     fun selectAccent(accent: AppAccent) {
         _selectedAccent.value = accent
+        prefs.edit().putString("accent", accent.name).apply()
     }
 
     fun selectFont(font: DisplayFont) {
         _selectedFont.value = font
+        prefs.edit().putString("font", font.name).apply()
+    }
+
+    fun setKeepUncertain(value: Boolean) {
+        _keepUncertain.value = value
+        prefs.edit().putBoolean("keepUncertain", value).apply()
+        rebuildOutputs()
+    }
+
+    fun setKeepMoved(value: Boolean) {
+        _keepMoved.value = value
+        prefs.edit().putBoolean("keepMoved", value).apply()
+        rebuildOutputs()
     }
 
     private val engine = DomainCheckerEngine()
-    private val client = OkHttpClient()
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .build()
+
+    private var runJob: Job? = null
+    private var fetchJob: Job? = null
+
+    // Snapshot of the last finished run, used to rebuild outputs when toggles change.
+    private var lastLines: List<String> = emptyList()
+    private var lastOrder: List<String> = emptyList()
+    private var lastResults: Map<String, CheckResult> = emptyMap()
 
     private val _inputText = MutableStateFlow("")
     val inputText: StateFlow<String> = _inputText.asStateFlow()
@@ -101,18 +186,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _totalCount = MutableStateFlow(0)
     val totalCount: StateFlow<Int> = _totalCount.asStateFlow()
 
-    // Logs of domains being verified (latest checked domains prepended)
-    private val _logs = MutableStateFlow<List<Pair<String, String>>>(emptyList())
-    val logs: StateFlow<List<Pair<String, String>>> = _logs.asStateFlow()
+    private val _elapsedMs = MutableStateFlow<Long?>(null)
+    val elapsedMs: StateFlow<Long?> = _elapsedMs.asStateFlow()
 
+    // Latest finished domains first
+    private val _logs = MutableStateFlow<List<LogEntry>>(emptyList())
+    val logs: StateFlow<List<LogEntry>> = _logs.asStateFlow()
+
+    // Working domains (live + moved/uncertain when kept), in input order
     private val _currentLivePool = MutableStateFlow<List<String>>(emptyList())
     val currentLivePool: StateFlow<List<String>> = _currentLivePool.asStateFlow()
 
     private val _currentDeadPool = MutableStateFlow<List<String>>(emptyList())
     val currentDeadPool: StateFlow<List<String>> = _currentDeadPool.asStateFlow()
 
+    private val _uncertainPool = MutableStateFlow<List<String>>(emptyList())
+    val uncertainPool: StateFlow<List<String>> = _uncertainPool.asStateFlow()
+
+    private val _movedPool = MutableStateFlow<List<String>>(emptyList())
+    val movedPool: StateFlow<List<String>> = _movedPool.asStateFlow()
+
     private val _currentSkippedPool = MutableStateFlow<List<String>>(emptyList())
     val currentSkippedPool: StateFlow<List<String>> = _currentSkippedPool.asStateFlow()
+
+    private val _stats = MutableStateFlow(Stats())
+    val stats: StateFlow<Stats> = _stats.asStateFlow()
 
     private val _processedFilter = MutableStateFlow("")
     val processedFilter: StateFlow<String> = _processedFilter.asStateFlow()
@@ -125,9 +223,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onInputTextChange(text: String) {
         _inputText.value = text
-        // Automatically check if pasted a raw github link
-        if (text.startsWith("https://github.com/") && text.contains("/blob/")) {
-            fetchFromGitHub(text)
+        fetchJob?.cancel()
+        val t = text.trim()
+        // A pasted list link (GitHub blob/raw, Codeberg, GitLab, any URL) is downloaded after a short pause.
+        if (URL_RE.matches(t)) {
+            fetchJob = viewModelScope.launch {
+                delay(700)
+                fetchFromUrl(t)
+            }
         }
     }
 
@@ -137,18 +240,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun resetUI() {
+        runJob?.cancel()
+        fetchJob?.cancel()
         _logs.value = emptyList()
         _analysisState.value = AnalysisState.Idle
         _currentLivePool.value = emptyList()
         _currentDeadPool.value = emptyList()
+        _uncertainPool.value = emptyList()
+        _movedPool.value = emptyList()
         _currentSkippedPool.value = emptyList()
+        _stats.value = Stats()
         _processedFilter.value = ""
         _isSorted.value = false
         _isUboFilter.value = false
         _progress.value = 0f
         _processedCount.value = 0
         _totalCount.value = 0
+        _elapsedMs.value = null
         _inputLabel.value = "READY"
+        lastLines = emptyList()
+        lastOrder = emptyList()
+        lastResults = emptyMap()
         engine.clearCache()
     }
 
@@ -156,51 +268,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             _inputLabel.value = "LOADING..."
             try {
-                context.contentResolver.openInputStream(uri)?.use { inputStream ->
-                    BufferedReader(InputStreamReader(inputStream)).use { reader ->
-                        val content = reader.readText()
-                        withContext(Dispatchers.Main) {
-                            _inputText.value = content
-                            _inputLabel.value = "LOADED"
-                        }
-                    }
+                val content = context.contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() }
+                if (content == null) {
+                    _inputLabel.value = "OPEN FILE ERROR"
+                } else {
+                    _inputText.value = content
+                    _inputLabel.value = "LOADED"
                 }
             } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    _inputLabel.value = "OPEN FILE ERROR"
-                }
+                _inputLabel.value = "OPEN FILE ERROR"
             }
         }
     }
 
-    private fun fetchFromGitHub(githubUrl: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            _inputLabel.value = "FETCHING..."
-            try {
-                // Convert github to raw format
-                val rawUrl = githubUrl
-                    .replace("github.com", "raw.githubusercontent.com")
-                    .replace("/blob/", "/")
-                
-                val request = Request.Builder().url(rawUrl).build()
+    private suspend fun fetchFromUrl(original: String) {
+        _inputLabel.value = "FETCHING..."
+        try {
+            val body: String? = withContext(Dispatchers.IO) {
+                val request = Request.Builder().url(toRawUrl(original)).build()
                 client.newCall(request).execute().use { response ->
-                    if (response.isSuccessful) {
-                        val body = response.body?.string().orEmpty()
-                        withContext(Dispatchers.Main) {
-                            _inputText.value = body
-                            _inputLabel.value = "READY"
-                        }
-                    } else {
-                        withContext(Dispatchers.Main) {
-                            _inputLabel.value = "HTTP ERROR"
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    _inputLabel.value = "FETCH FAILED"
+                    if (response.isSuccessful) response.body?.string().orEmpty() else null
                 }
             }
+            if (body == null) {
+                _inputLabel.value = "HTTP ERROR"
+            } else if (_inputText.value.trim() == original) {
+                // Only replace the link if the user did not edit the box meanwhile.
+                _inputText.value = body
+                _inputLabel.value = "READY"
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _inputLabel.value = "FETCH FAILED"
         }
     }
 
@@ -212,197 +312,203 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val input = _inputText.value.trim()
         if (input.isEmpty()) return
 
-        viewModelScope.launch(Dispatchers.Default) {
+        runJob?.cancel()
+        runJob = viewModelScope.launch(Dispatchers.Default) {
             _analysisState.value = AnalysisState.Running
             _inputLabel.value = "ANALYZING..."
             _progress.value = 0f
             _processedCount.value = 0
+            _elapsedMs.value = null
             _logs.value = emptyList()
+            _stats.value = Stats()
+            _currentLivePool.value = emptyList()
+            _currentDeadPool.value = emptyList()
+            _uncertainPool.value = emptyList()
+            _movedPool.value = emptyList()
+            _processedFilter.value = ""
+            engine.clearCache()
 
-            val lines = input.split('\n')
-            // Match HTML's UBO detection
+            val lines = input.lines()
+            // Same uBO detection as the original HTML tool
             val isUbo = lines.any { line ->
-                line.contains("##") || line.contains("#@#") || line.contains("||") || 
-                Regex("(?:domain|from)=[^,\\s]+\\|[^,\\s]+").containsMatchIn(line)
+                line.contains("##") || line.contains("#@#") || line.contains("||") ||
+                    UBO_PIPE_RE.containsMatchIn(line)
             }
-            withContext(Dispatchers.Main) {
-                _isUboFilter.value = isUbo
-            }
+            _isUboFilter.value = isUbo
 
-            val uniqueToCheck = mutableSetOf<String>()
-            val allSkipped = mutableSetOf<String>()
-
-            // First parse pass to collect unique domains
+            // First pass: collect unique domains in input order
+            val uniqueToCheck = LinkedHashSet<String>()
+            val allSkipped = LinkedHashSet<String>()
             for (line in lines) {
                 val parsed = DomainCheckerEngine.parseLine(line) ?: continue
-                for (d in parsed.domains) {
-                    val bare = if (d.startsWith("~")) d.drop(1) else d
-                    uniqueToCheck.add(bare)
-                }
-                for (s in parsed.skipped) {
-                    allSkipped.add(s)
-                }
+                for (d in parsed.domains) uniqueToCheck.add(DomainCheckerEngine.bareHost(d))
+                for (s in parsed.skipped) allSkipped.add(s)
             }
 
-            val uniqueCheckList = uniqueToCheck.toList()
-            val total = uniqueCheckList.size
-            withContext(Dispatchers.Main) {
-                _totalCount.value = total
-                _currentSkippedPool.value = allSkipped.toList()
-                // Log all skipped wildcards immediately
-                allSkipped.forEach { s ->
-                    _logs.value = listOf(Pair(s, "skip")) + _logs.value
-                }
-            }
+            val order = uniqueToCheck.toList()
+            val total = order.size
+            _totalCount.value = total
+            _currentSkippedPool.value = allSkipped.toList()
+            _logs.value = allSkipped.map { LogEntry(it, "skip", "wildcard pattern, not checked") }.reversed()
 
-            val activeLive = mutableSetOf<String>()
-            val activeDead = mutableSetOf<String>()
+            val results = ConcurrentHashMap<String, CheckResult>()
+            val semaphore = Semaphore(CONCURRENCY)
+            val t0 = System.nanoTime()
 
-            if (total > 0) {
-                // We run in parallel but controlled chunk batches to avoid resource explosion
-                val batchSize = 12
-                val countAtom = java.util.concurrent.atomic.AtomicInteger(0)
-
-                // Split uniqueCheckList into batches
-                for (i in uniqueCheckList.indices step batchSize) {
-                    val endToken = minOf(i + batchSize, total)
-                    val chunk = uniqueCheckList.subList(i, endToken)
-
-                    // Execute batch in parallel
-                    val chunkResults = chunk.map { bare ->
-                        viewModelScope.launch(Dispatchers.IO) {
-                            val status = engine.validate(bare)
-                            val currentCount = countAtom.incrementAndGet()
-                            
-                            // Log real-time status update
-                            withContext(Dispatchers.Main) {
-                                _logs.value = listOf(Pair(bare, status)) + _logs.value
-                                _processedCount.value = currentCount
-                                _progress.value = currentCount.toFloat() / total
+            coroutineScope {
+                order.map { bare ->
+                    async(Dispatchers.IO) {
+                        semaphore.withPermit {
+                            val r = try {
+                                engine.check(bare)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                CheckResult(DomainState.UNSURE, "Check failed (${e.javaClass.simpleName})")
                             }
-                            if (status == "live") {
-                                synchronized(activeLive) { activeLive.add(bare) }
-                            } else {
-                                synchronized(activeDead) { activeDead.add(bare) }
-                            }
+                            results[bare] = r
+                            val n = _processedCount.updateAndGet { it + 1 }
+                            _progress.value = if (total == 0) 0f else n.toFloat() / total
+                            val entry = LogEntry(bare, r.state.name.lowercase(), r.describe())
+                            _logs.update { cur -> (listOf(entry) + cur).take(LOG_LIMIT) }
                         }
                     }
-                    chunkResults.forEach { it.join() }
-                }
+                }.awaitAll()
             }
 
-            // Second pass for line-by-line filter replacement
-            val processedLines = mutableListOf<String>()
-            for (line in lines) {
-                val parsed = DomainCheckerEngine.parseLine(line)
-                if (parsed == null) {
-                    processedLines.add(line)
-                    continue
-                }
-                if (parsed.domains.isEmpty()) {
-                    processedLines.add(line)
-                    continue
-                }
+            lastLines = lines
+            lastOrder = order
+            lastResults = results.toMap()
+            rebuildOutputs()
+            _elapsedMs.value = (System.nanoTime() - t0) / 1_000_000
+            _analysisState.value = AnalysisState.Completed
+            _inputLabel.value = "DONE"
+        }
+    }
 
-                val results = parsed.domains.map { d ->
-                    val bare = if (d.startsWith("~")) d.drop(1) else d
-                    val isLiveDomain = synchronized(activeLive) { activeLive.contains(bare) }
-                    val status = if (isLiveDomain) "live" else "dead"
-                    Pair(d, status)
-                }
+    // Rebuilds pools and the processed filter from the last run. Cheap, so toggles apply instantly.
+    private fun rebuildOutputs() {
+        if (lastOrder.isEmpty() && lastLines.isEmpty()) return
+        val res = lastResults
+        val keepU = _keepUncertain.value
+        val keepM = _keepMoved.value
 
-                if (parsed.type == FilterType.NETWORK || parsed.type == FilterType.PLAIN) {
-                    val alive = results.filter { it.second == "live" }
-                    if (alive.isEmpty()) {
-                        if (processedLines.isNotEmpty() && processedLines.last() != "! All Dead Kept One Backup") {
-                            processedLines.add("! All Dead Kept One Backup")
-                        }
-                        processedLines.add(if (parsed.type == FilterType.NETWORK) line else parsed.domains.first())
-                    } else {
-                        processedLines.add(line)
-                    }
-                    continue
-                }
+        fun alive(bare: String): Boolean = when (res[bare]?.state) {
+            DomainState.LIVE -> true
+            DomainState.MOVED -> keepM
+            DomainState.UNSURE -> keepU
+            else -> false
+        }
 
-                if (parsed.type == FilterType.NETWORK_DOMLIST) {
-                    val liveSet = results.filter { it.second == "live" }.map { it.first }.toSet()
-                    val newDomList = parsed.rawDomList.filter { entry ->
-                        if (entry.startsWith("~")) true else liveSet.contains(entry)
-                    }
-                    val livePosCount = newDomList.filter { !it.startsWith("~") }.size
-                    if (livePosCount == 0) {
-                        if (processedLines.isNotEmpty() && processedLines.last() != "! All Dead Kept One Backup") {
-                            processedLines.add("! All Dead Kept One Backup")
-                        }
-                        val backup = parsed.rawDomList.find { !it.startsWith("~") } ?: parsed.rawDomList.first()
-                        processedLines.add(parsed.original.replace(Regex("(domain|from)=[^,\\s]+"), "${parsed.optionKey}=$backup"))
-                    } else {
-                        processedLines.add(parsed.original.replace(Regex("(domain|from)=[^,\\s]+"), "${parsed.optionKey}=${newDomList.joinToString("|")}"))
-                    }
-                    continue
-                }
+        _currentLivePool.value = lastOrder.filter { alive(it) }
+        _currentDeadPool.value = lastOrder.filter { res[it]?.state == DomainState.DEAD }
+        _uncertainPool.value = lastOrder.filter { res[it]?.state == DomainState.UNSURE }
+        _movedPool.value = lastOrder.filter { res[it]?.state == DomainState.MOVED }
+        _stats.value = Stats(
+            live = lastOrder.count { res[it]?.state == DomainState.LIVE },
+            moved = _movedPool.value.size,
+            unsure = _uncertainPool.value.size,
+            dead = _currentDeadPool.value.size,
+            skipped = _currentSkippedPool.value.size
+        )
+        _processedFilter.value = buildProcessed(lastLines) { alive(it) }
+    }
 
-                // Cosmetic replacement
-                val alive = results.filter { it.second == "live" }.map { it.first }
-                if (alive.isEmpty()) {
-                    if (processedLines.isNotEmpty() && processedLines.last() != "! All Dead Kept One Backup") {
-                        processedLines.add("! All Dead Kept One Backup")
-                    }
-                    processedLines.add("${parsed.domains.first()}${parsed.sep}${parsed.ruleSuffix}")
-                } else if (alive.size < parsed.domains.size) {
-                    processedLines.add("${alive.joinToString(",")}${parsed.sep}${parsed.ruleSuffix}")
-                } else {
-                    processedLines.add(line)
-                }
+    private fun buildProcessed(lines: List<String>, alive: (String) -> Boolean): String {
+        val out = ArrayList<String>()
+        fun marker() {
+            if (out.isNotEmpty() && out.last() != BACKUP_MARK) out.add(BACKUP_MARK)
+        }
+
+        for (line in lines) {
+            val parsed = DomainCheckerEngine.parseLine(line)
+            if (parsed == null || parsed.domains.isEmpty()) {
+                out.add(line)
+                continue
             }
+            fun live(d: String): Boolean = alive(DomainCheckerEngine.bareHost(d))
 
-            withContext(Dispatchers.Main) {
-                _currentLivePool.value = activeLive.toList()
-                _currentDeadPool.value = activeDead.toList()
-                _processedFilter.value = processedLines.joinToString("\n")
-                _analysisState.value = AnalysisState.Completed
-                _inputLabel.value = "DONE"
+            when (parsed.type) {
+                FilterType.NETWORK, FilterType.PLAIN -> {
+                    if (parsed.domains.none { live(it) }) {
+                        marker()
+                        out.add(if (parsed.type == FilterType.NETWORK) line else parsed.domains.first())
+                    } else {
+                        out.add(line)
+                    }
+                }
+
+                FilterType.NETWORK_DOMLIST -> {
+                    val liveSet = parsed.domains.filter { live(it) }.toSet()
+                    // Negated and unchecked entries (wildcards, odd hostnames) always stay.
+                    val newList = parsed.rawDomList.filter {
+                        it.startsWith("~") || !DomainCheckerEngine.isCheckable(it) || liveSet.contains(it)
+                    }
+                    val positives = newList.count { !it.startsWith("~") }
+                    val value = if (positives == 0) {
+                        marker()
+                        parsed.rawDomList.firstOrNull { !it.startsWith("~") } ?: parsed.rawDomList.first()
+                    } else {
+                        newList.joinToString("|")
+                    }
+                    out.add(replaceDomOpt(parsed, value))
+                }
+
+                FilterType.COSMETIC -> {
+                    val aliveChecked = parsed.domains.filter { live(it) }
+                    val unchecked = parsed.tokens.count { !DomainCheckerEngine.isCheckable(it) }
+                    if (aliveChecked.isEmpty() && unchecked == 0) {
+                        marker()
+                        out.add("${parsed.domains.first()}${parsed.sep}${parsed.ruleSuffix}")
+                    } else if (aliveChecked.size < parsed.domains.size) {
+                        // Dead hostnames are dropped, wildcards and unchecked entries stay in place.
+                        val kept = parsed.tokens.filter { !DomainCheckerEngine.isCheckable(it) || live(it) }
+                        out.add("${kept.joinToString(",")}${parsed.sep}${parsed.ruleSuffix}")
+                    } else {
+                        out.add(line)
+                    }
+                }
             }
         }
+        return out.joinToString("\n")
+    }
+
+    private fun replaceDomOpt(p: ParsedLine, value: String): String {
+        if (p.optStart < 0 || p.optEnd > p.original.length) return p.original
+        return p.original.substring(0, p.optStart) + "${p.optionKey}=$value" + p.original.substring(p.optEnd)
     }
 
     fun sortUboFilterContent(input: String): String {
         if (input.isBlank()) return input
-        val lines = input.split("\n")
-        return lines.joinToString("\n") { line ->
+        return input.split("\n").joinToString("\n") { line ->
             val trimmed = line.trim()
             if (trimmed.isEmpty() || trimmed.startsWith("!")) return@joinToString line
 
             // Cosmetic rules: domain1.com,domain2.com##.selector
-            val cosMatch = Regex("^([^#]*)(##|#@#|#%#|#@%#)(.*)$").matchEntire(line)
+            val cosMatch = DomainCheckerEngine.COSMETIC_RE.matchEntire(line)
             if (cosMatch != null) {
-                val rawDomains = cosMatch.groupValues[1]
-                val sep = cosMatch.groupValues[2]
-                val suffix = cosMatch.groupValues[3]
-
-                val domainList = rawDomains.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+                val domainList = cosMatch.groupValues[1].split(',').map { it.trim() }.filter { it.isNotEmpty() }
                 if (domainList.size > 1) {
-                    val sortedDomains = domainList.sorted().joinToString(",")
-                    return@joinToString "$sortedDomains$sep$suffix"
+                    return@joinToString domainList.sorted().joinToString(",") + cosMatch.groupValues[2] + cosMatch.groupValues[3]
                 }
                 return@joinToString line
             }
 
             // Network rules with domain= or from= option
-            val domOptMatch = Regex("(domain|from)=([^,\\s]+)").find(line)
+            val domOptMatch = DomainCheckerEngine.DOM_OPT_RE.find(line)
             if (domOptMatch != null) {
-                val fullMatch = domOptMatch.value
                 val key = domOptMatch.groupValues[1]
                 val rawList = domOptMatch.groupValues[2].split('|').map { it.trim() }.filter { it.isNotEmpty() }
                 if (rawList.size > 1) {
-                    val sortedList = rawList.sorted().joinToString("|")
-                    return@joinToString line.replace(fullMatch, "$key=$sortedList")
+                    val start = domOptMatch.groups[1]!!.range.first
+                    val end = domOptMatch.groups[2]!!.range.last + 1
+                    return@joinToString line.substring(0, start) + "$key=" + rawList.sorted().joinToString("|") + line.substring(end)
                 }
                 return@joinToString line
             }
 
             // Plain comma or pipe separated domain list
-            if (!line.contains("##") && !line.contains("||") && !line.startsWith("!")) {
+            if (!line.contains("##") && !line.contains("||")) {
                 val isComma = line.contains(",")
                 val isPipe = line.contains("|")
                 if (isComma || isPipe) {
